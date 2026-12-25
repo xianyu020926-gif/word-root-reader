@@ -31,11 +31,13 @@ async function connectCloud(c) {
     localStorage.setItem('fw.owner', uid);
   } catch { /* 忽略 */ }
 
-  const col = db.collection(`data/users/${uid}/fw/shards`);
+  // K 线体积大，单独放一个集合：集合太大时平台给不出"已确认"的完整快照，不能让它拖住其他数据
+  const cols = { core: db.collection(`data/users/${uid}/fw/shards`), bars: db.collection(`data/users/${uid}/fw/bars`) };
+  const colOf = id => (id.startsWith('bars.') ? cols.bars : cols.core);
   const parts = new Map(); // 文档 id → 目前占用的分块数
   const put = async (id, data) => {
     try {
-      await col.doc(id).set(data);
+      await colOf(id).doc(id).set(data);
     } catch (e) {
       const err = new Error(SYNC_TEXT[e?.code] ?? '云端保存失败，稍后自动重试');
       err.fatal = FATAL.has(e?.code);
@@ -51,7 +53,7 @@ async function connectCloud(c) {
     }
     const before = parts.get(id) ?? 1;
     parts.set(id, chunks.length);
-    for (let i = chunks.length; i < before; i++) await col.doc(`${id}~${i}`).delete().catch(() => {});
+    for (let i = chunks.length; i < before; i++) await colOf(id).doc(`${id}~${i}`).delete().catch(() => {});
   };
   const read = snap => {
     const all = new Map(snap.docs.map(d => [d.id, d.data()]));
@@ -70,18 +72,29 @@ async function connectCloud(c) {
     }
     return out;
   };
-  let first = true;
-  col.onSnapshot(
-    snap => {
-      const stale = store.mergeShards(read(snap));
-      // 只有拿到服务端确认过的完整结果，才允许把本机独有的数据写上去
-      if (first && !snap.metadata.fromCache) {
-        first = false;
-        store.attachRemote({ write, initial: stale }, 'cloud');
-      }
-    },
-    e => store.detachRemote(SYNC_TEXT[e?.code] ?? '云端同步不可用，数据暂存本机'),
-  );
+
+  // 只有拿到服务端确认过的完整结果，才允许把本机独有的数据写上去
+  const confirmed = {};
+  let waiting = true;
+  const attach = () => {
+    if (!waiting || !confirmed.core) return;
+    waiting = false;
+    store.attachRemote({ write, initial: store.mergeShards([...confirmed.core, ...(confirmed.bars ?? [])]) }, 'cloud');
+  };
+  const failed = e => {
+    waiting = false;
+    store.detachRemote(SYNC_TEXT[e?.code] ?? '云端同步不可用，数据暂存本机');
+  };
+  const listen = (kind, onError) => cols[kind].onSnapshot(snap => {
+    const shards = read(snap);
+    store.mergeShards(shards);
+    if (!waiting || snap.metadata.fromCache) return;
+    confirmed[kind] = shards;
+    if (confirmed.bars) attach();
+  }, onError);
+  listen('core', failed);
+  listen('bars', () => { confirmed.bars ??= []; attach(); });
+  setTimeout(attach, 12000); // K 线迟迟读不全也不再等
 }
 /** 按 UTF-8 字节数切块，不切断代理对 */
 export function split(text, limit = 180000) {

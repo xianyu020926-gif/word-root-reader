@@ -198,7 +198,7 @@ export function maxSharpe(ctx) {
   const p = prepare(ctx, true);
   if (p.error) return p.error;
   const w = maxRatio(p, p.mu.map(m => m - p.rf));
-  return w ?? Object.assign(minVar(ctx), { note: '预期收益都不高于无风险利率，最大夏普无解，已改用最小方差' });
+  return w ?? Object.assign(minVar(ctx), { note: '满足上下限的组合都跑不赢无风险利率，最大夏普无解，已改用最小方差' });
 }
 
 /** 最大分散化：加权平均波动率 ÷ 组合波动率 最大。 */
@@ -453,8 +453,9 @@ export function rebalance({ positions = [], targets = {}, cash = 0, total, minTr
     const step = Math.max(0, [g?.lot, p?.lot, lookup(lot, symbol)].find(isNum) ?? 1);
     const round = (x, fn) => (step ? fn(x / step + (fn === Math.round ? 0 : 1e-9)) * step : x);
     let diff = weight * equity / price - qty;
-    // 卖出：清仓允许零股，其余按手取整；不会因为取整卖成空头
-    if (diff < 0) diff = weight === 0 && qty > 0 ? -qty : -round(-diff, Math.round);
+    // 清仓（含买回空头）允许零股，其余按手取整；不会因为取整卖成空头
+    if (weight === 0) diff = -qty;
+    else if (diff < 0) diff = -round(-diff, Math.round);
     else diff = round(diff, Math.round);
     if (diff < 0 && qty > 0 && weight >= 0 && -diff > qty) diff = -round(qty, Math.floor);
     if (!diff || Math.abs(diff) * price < minTrade) continue;
@@ -477,8 +478,10 @@ export function rebalance({ positions = [], targets = {}, cash = 0, total, minTr
     }
   }
   const tidy = x => +x.toFixed(8);
+  // 零碎份额的买入只舍不入，保证不超支
+  const size = x => (x.diff > 0 && !x.step ? Math.floor(x.diff * 1e8) / 1e8 : tidy(Math.abs(x.diff)));
   return [...sells, ...buys].filter(x => x.diff && Math.abs(x.diff) * x.price >= minTrade).map(x => {
-    const qty = tidy(Math.abs(x.diff)), after = tidy(x.qty + x.diff), amount = qty * x.price;
+    const qty = size(x), after = tidy(x.qty + Math.sign(x.diff) * qty), amount = qty * x.price;
     return {
       symbol: x.symbol, side: x.diff > 0 ? 'buy' : 'sell', qty, amount, fee: amount * rate, price: x.price,
       from: x.qty * x.price / equity, to: after * x.price / equity, target: x.weight, fromQty: x.qty, toQty: after,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as R from '../js/lib/risk.js';
 import { randn, rng } from '../js/lib/stats.js';
+import { UNIVERSE } from '../js/core/universe.js';
 
 const golden = JSON.parse(readFileSync(new URL('./fixtures/risk-golden.json', import.meta.url)));
 const near = (a, b, tol = 1e-9, msg = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${msg} ${a} ≠ ${b}`);
@@ -76,6 +77,9 @@ test('情景：标注为约数，优先级 代码 > 行业 > 类型', () => {
     assert.ok(s.approx === true && s.note.includes('约数') && s.name && s.desc);
     assert.ok(Number.isFinite(s.shocks.stock) && Object.values(s.shocks).every(x => x > -1 && x < 1), s.id);
   }
+  // 键写错了会悄悄不生效，所以逐个与标的库核对
+  const known = new Set(['index', 'stock', 'etf', 'fx', 'commodity', 'crypto', 'rate', 'custom', 'history', ...UNIVERSE.flatMap(x => [x.symbol, x.sector])]);
+  for (const s of R.SCENARIOS) for (const k of Object.keys(s.shocks)) assert.ok(known.has(k) || /^ccy:[A-Z]{3}$/.test(k), `${s.id} ${k}`);
   const pos = [{ symbol: 'A', type: 'stock', sector: '银行', marketValue: 100 }, { symbol: 'B', type: 'stock', sector: '医药', marketValue: 200 }, { symbol: 'C', type: 'stock', sector: '化工', marketValue: 300 }, { symbol: 'D', type: 'fx', marketValue: 50 }, { symbol: 'E', type: 'stock', sector: '化工', marketValue: -100 }];
   const r = R.stress(pos, { stock: -0.1, 银行: -0.2, 医药: -0.3, B: 0.05 });
   assert.deepEqual(r.items.map(x => [x.by, +x.pnl.toFixed(10)]), [['sector', -20], ['symbol', 10], ['type', -30], ['none', 0], ['type', 10]]);

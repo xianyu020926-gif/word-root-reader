@@ -143,6 +143,8 @@ test('矛盾的上下限、奇异协方差、单资产、无效输入', () => {
   assert.ok(tight.every(Number.isNaN) && tight.reason.includes('可行范围'));
   const poor = O.maxSharpe({ ...c, rf: 0.5 });
   feasible(poor, c); assert.ok(poor.note.includes('最小方差'));
+  // 只有一个资产跑赢 rf，又被上限压住：同样无解
+  assert.ok(O.maxSharpe({ mu: [0.06, 0.01, 0.01], cov: [[0.04, 0, 0], [0, 0.04, 0], [0, 0, 0.04]], rf: 0.05, hi: 0.4 }).note.includes('跑不赢'));
   assert.deepEqual(O.frontier(null), []); assert.deepEqual(O.randomPorts(null), []); assert.deepEqual(O.blackLitterman().mu, []);
 });
 
@@ -196,6 +198,9 @@ test('调仓：先卖后买、按手取整、含费不透支', () => {
   assert.deepEqual(O.rebalance({ positions, targets: { A: 0.5, B: 0.35, C: 0.0275 }, cash: 2450, lot: 1 }), []);
   assert.deepEqual(O.rebalance({ positions, targets: { A: 0.49, B: 0.35, C: 0.0275 }, cash: 2450, lot: 1, minTrade: 500 }), []);
   near(O.rebalance({ positions, targets: { A: 1 }, cash: 2450, lot: 0 }).at(-1).to, 1, 1e-9);
+  assert.deepEqual(O.rebalance({ positions: [{ symbol: 'S', qty: -55, marketValue: -550 }], targets: {}, cash: 5000, lot: 100 }).map(x => [x.side, x.qty, x.toQty]), [['buy', 55, 0]], '买回空头不受手数限制');
+  const coin = O.rebalance({ targets: { BTC: 1 }, cash: 1000, prices: { BTC: 612345.67 }, lot: 0, feeRate: 0.001 })[0];
+  assert.ok(coin.amount + coin.fee <= 1000 && coin.amount + coin.fee > 999.9, '零碎份额一分钱也不超支');
   const r1 = rng(3);
   for (let k = 0; k < 300; k++) {
     const n = 1 + Math.floor(r1() * 6), lot = [0, 1, 100, 0.001][k % 4], feeRate = r1() * 0.003, cash = r1() * 5000;

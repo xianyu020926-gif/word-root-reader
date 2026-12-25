@@ -36,9 +36,9 @@ async function serve() {
   return { port, stop };
 }
 
-/** opts: w h dark touch empty wait storage（写入 localStorage 的键值） path（默认应用首页） */
+/** opts: w h dark touch empty wait storage（写入 localStorage 的键值） path（默认应用首页） setup(ctx, page)（载入前的准备，如装上模拟的 Claude 环境） */
 export async function open(id = 'home', opts = {}) {
-  const { w = 1280, h = 900, dark = false, touch = w < 760, empty = false, wait = 1200, storage = {}, path = '/' } = opts;
+  const { w = 1280, h = 900, dark = false, touch = w < 760, empty = false, wait = 1200, storage = {}, path = '/', setup } = opts;
   const server = await serve();
   const browser = await chromium.launch();
   const ctx = await browser.newContext({
@@ -53,6 +53,7 @@ export async function open(id = 'home', opts = {}) {
   const seed = { ...storage };
   if (empty) seed['fw.s.$doc.meta'] = JSON.stringify({ n: '$doc', k: 'meta', v: { demoCleared: 1 }, u: 1 });
   await page.addInitScript(s => { for (const [k, v] of Object.entries(s)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v); }, seed);
+  await setup?.(ctx, page);
   await page.goto(`http://127.0.0.1:${server.port}${path}${id ? `#${id}` : ''}`, { waitUntil: 'load' });
   await page.waitForTimeout(wait);
   return {
