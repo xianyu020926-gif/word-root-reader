@@ -1,0 +1,12 @@
+{
+  "name": "finance-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "金融工作台：行情、组合、回测、估值、衍生品、个人财务。零依赖，无构建步骤。",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/"
+  }
+}

@@ -1,0 +1,93 @@
+/* 设计令牌。组件和页面只用这里的变量，不写死颜色。 */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#ffffff, #0d1416);
+  --sunken: light-dark(#f4f7f7, #131c1f);
+  --raised: light-dark(#ffffff, #162124);
+  --ink: light-dark(#14161a, #e8edee);
+  --ink-2: light-dark(#4b5157, #a9b4b7);
+  --ink-3: light-dark(#697077, #87938f);
+  --rule: light-dark(#d5dbdc, #2a363a);
+  --rule-2: light-dark(#e9eded, #1c272a);
+  --rule-ink: light-dark(#14161a, #5c6a6e);
+
+  /* 唯一强调色 */
+  --teal: light-dark(#0b5d63, #62c4c9);
+  --teal-ink: light-dark(#ffffff, #06282b);
+  --teal-wash: light-dark(#e5f0f0, #12292c);
+  --teal-line: light-dark(#8dbcbf, #2f6a6e);
+
+  /* 导航色域 */
+  --nav: light-dark(#0b5d63, #0a2a2e);
+  --nav-ink: #ffffff;
+  --nav-dim: light-dark(#c4dedf, #9dbcbe);
+  --nav-hover: light-dark(#0f6e75, #113a3f);
+  --nav-on: light-dark(#ffffff, #62c4c9);
+  --nav-on-ink: light-dark(#0b5d63, #06282b);
+
+  /* 涨跌：默认红涨绿跌，data-updown="us" 时对调 */
+  --red: light-dark(#c4202b, #ff7070);
+  --green: light-dark(#0a7a4b, #3cc792);
+  --red-wash: light-dark(#fbecec, #321a1c);
+  --green-wash: light-dark(#e7f4ee, #11291f);
+  --rise: var(--red);
+  --fall: var(--green);
+  --rise-wash: var(--red-wash);
+  --fall-wash: var(--green-wash);
+
+  --warn: light-dark(#8a5200, #f0b454);
+  --warn-wash: light-dark(#fff4df, #2c2210);
+  --danger: light-dark(#a8161f, #ff8a8a);
+
+  /* 分类色：固定顺序，不循环；已用 dataviz 校验脚本检查明暗两套 */
+  --c1: light-dark(#008ba3, #1fa3ab);
+  --c2: light-dark(#e8702a, #e0702c);
+  --c3: light-dark(#7a5ae0, #9b85f0);
+  --c4: light-dark(#bd8500, #c9940f);
+  --c5: light-dark(#2f6fd6, #5b93ec);
+  --c6: light-dark(#d9578f, #e0639c);
+  --c7: light-dark(#7c9a1e, #8aa62c);
+  --c8: light-dark(#9b3f8f, #c062b2);
+  --c-rest: light-dark(#a6adb0, #5f6b6e);
+
+  /* 顺序色（单色相，浅到深） */
+  --q0: light-dark(#eef5f5, #14262a);
+  --q1: light-dark(#cfe4e5, #1a3a3e);
+  --q2: light-dark(#a3cbcd, #235257);
+  --q3: light-dark(#6daaae, #2f7278);
+  --q4: light-dark(#36858b, #459aa0);
+  --q5: light-dark(#0b5d63, #7fd3d7);
+
+  --shadow: 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px rgb(0 0 0 / .14);
+
+  --serif: "Libre Caslon Text", "Noto Serif SC", "Songti SC", "STSong", "Source Han Serif SC", "Noto Serif CJK SC", "SimSun", serif;
+  --sans: Inter, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", "Hiragino Sans GB", "Source Han Sans SC", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+  --fs-0: 13px;
+  --fs-1: 14px;
+  --fs-2: 15px;
+  --fs-3: 17px;
+  --fs-4: 21px;
+  --fs-5: clamp(24px, 2.4vw, 32px);
+
+  --radius: 3px;
+  --ctl: 34px;          /* 控件高度 */
+  --gutter: clamp(16px, 2.4vw, 32px);
+  --nav-w: 208px;
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+:root[data-updown="us"] {
+  --rise: var(--green);
+  --fall: var(--red);
+  --rise-wash: var(--green-wash);
+  --fall-wash: var(--red-wash);
+}
+
+@media (pointer: coarse) {
+  :root { --ctl: 44px; }
+}
