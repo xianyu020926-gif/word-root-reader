@@ -7,7 +7,7 @@
   touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
 }
 .kl-stage.kl-grab { touch-action: none; }
-.kl-stage.kl-keys:focus { outline: 2px solid var(--teal); outline-offset: -2px; }
+.kl-stage.kl-keys:focus::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--teal); pointer-events: none; }
 .kl-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .kl-probe { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
 .kl-probe i { transition: none; }

@@ -350,35 +350,50 @@ export function fitNS(points, { svensson = false } = {}) {
   const data = (Array.isArray(points) ? points : []).map(p => ({ t: p?.t, rate: p?.rate ?? p?.zero })).filter(p => ok(p.t, p.rate) && p.t > 0);
   const bad = { b0: NaN, b1: NaN, b2: NaN, tau: NaN, ...(svensson && { b3: NaN, tau2: NaN }), rmse: NaN, fitted: [] };
   if (data.length < (svensson ? 6 : 4)) return bad;
-  const solve = (tau, tau2) => {
+  const rates = data.map(p => p.rate);
+  // x 是 [ln tau] 或 [ln tau, ln tau2]
+  const solve = x => {
+    const [tau, tau2] = x.map(Math.exp);
     const rows = data.map(p => [1, load1(p.t / tau), load2(p.t / tau), ...(tau2 ? [load2(p.t / tau2)] : [])]);
-    const b = leastSquares(rows, data.map(p => p.rate));
-    const sse = b ? data.reduce((s, p, i) => s + (rows[i].reduce((v, x, k) => v + x * b[k], 0) - p.rate) ** 2, 0) : Infinity;
-    return { b, sse, x: tau2 ? [Math.log(tau), Math.log(tau2)] : [Math.log(tau)] };
+    const b = leastSquares(rows, rates);
+    if (!b) return { x, sse: Infinity };
+    const res = rows.map((row, i) => row.reduce((v, z, k) => v + z * b[k], 0) - rates[i]);
+    return { x, b, res, sse: res.reduce((v, e) => v + e * e, 0) };
   };
-  const at = x => (x.length > 1 && x[1] - x[0] < 0.1 ? { sse: Infinity, x } : solve(...x.map(Math.exp)));
+  const at = x => (x.length > 1 && x[1] - x[0] < 0.1 ? { x, sse: Infinity } : solve(x));
 
-  // tau 从 0.1 年到 30 年，按对数等距
-  const size = svensson ? 30 : 80;
-  const grid = Array.from({ length: size }, (_, i) => Math.log(0.1) + i / (size - 1) * Math.log(300));
-  const starts = (svensson ? grid.flatMap(a => grid.map(b => [a, b])) : grid.map(a => [a])).map(at).sort((a, b) => a.sse - b.sse);
-  // 网格步长起步的坐标搜索，逐次减半
+  // tau 限制在 0.1 到 30 年，按对数等距取起点
+  const size = svensson ? 30 : 80, lo = Math.log(0.1), hi = Math.log(30);
+  const grid = Array.from({ length: size }, (_, i) => lo + i / (size - 1) * (hi - lo));
+  const cells = (svensson ? grid.flatMap(u => grid.map(v => [u, v])) : grid.map(u => [u])).map(at).filter(c => c.b).sort((u, v) => u.sse - v.sse);
+  // 起点彼此隔开，避免都落在同一个谷里
+  const starts = [];
+  for (const c of cells) {
+    if (starts.length < 8 && starts.every(o => Math.hypot(...o.x.map((v, k) => v - c.x[k])) > 0.6)) starts.push(c);
+  }
+  // Levenberg–Marquardt 精修：tau 与 tau2 高度相关，逐坐标搜索会在狭长的谷底停滞
   const polish = start => {
     let cur = start;
-    for (let step = 0.2; step > 1e-9;) {
-      let moved = false;
-      for (let k = 0; k < cur.x.length; k++) {
-        for (const s of [step, -step]) {
-          const next = at(cur.x.map((v, i) => (i === k ? v + s : v)));
-          if (next.sse < cur.sse) { cur = next; moved = true; }
-        }
-      }
-      if (!moved) step /= 2;
+    for (let i = 0, damp = 1e-3; i < 80 && damp < 1e9; i++) {
+      const cols = cur.x.map((_, k) => {
+        const [up, down] = [1e-4, -1e-4].map(h => solve(cur.x.map((v, j) => (j === k ? v + h : v))));
+        return up.b && down.b ? up.res.map((v, j) => (v - down.res[j]) / 2e-4) : null;
+      });
+      if (cols.includes(null)) break;
+      const ridge = cols.map((c, k) => cols.map((_, j) => (j === k ? Math.sqrt(damp) * Math.hypot(...c) : 0)));
+      const step = leastSquares([...data.map((_, j) => cols.map(c => c[j])), ...ridge], [...cur.res.map(v => -v), ...ridge.map(() => 0)]);
+      if (!step) break;
+      const next = at(cur.x.map((v, k) => Math.min(hi, Math.max(lo, v + step[k]))));
+      if (!(next.sse < cur.sse)) { damp *= 10; continue; }
+      const done = cur.sse - next.sse < 1e-13 * cur.sse;
+      cur = next;
+      damp /= 10;
+      if (done) break;
     }
     return cur;
   };
-  const best = starts.slice(0, svensson ? 6 : 2).map(polish).reduce((a, b) => (b.sse < a.sse ? b : a));
-  if (!best.b) return bad;
+  if (!starts.length) return bad;
+  const best = starts.map(polish).reduce((u, v) => (v.sse < u.sse ? v : u));
   const [b0, b1, b2, b3] = best.b, [tau, tau2] = best.x.map(Math.exp);
   const p = { b0, b1, b2, tau, ...(svensson && { b3, tau2 }) };
   const fitted = data.map(d => {

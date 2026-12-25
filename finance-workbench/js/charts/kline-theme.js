@@ -25,13 +25,21 @@ export function withAlpha(color, a) {
   return c ? `rgba(${c.slice(0, 3).map(Math.round).join(',')},${+(c[3] * a).toFixed(3)})` : color;
 }
 
-/** 压在色块上的文字用白还是墨，取对比度高的 */
-export function inkOn(color) {
+function luminance(color) {
   const c = parseColor(color);
-  if (!c) return '#ffffff';
+  if (!c) return 0;
   const [r, g, b] = c.slice(0, 3).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.058 ? '#ffffff' : '#14161a';
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** 压在色块上的文字：从备选里挑对比度最高的 */
+export function inkOn(fill, inks) {
+  const base = luminance(fill) + 0.05;
+  const contrast = (ink) => {
+    const k = (luminance(ink) + 0.05) / base;
+    return Math.max(k, 1 / k);
+  };
+  return inks.reduce((best, ink) => (contrast(ink) > contrast(best) ? ink : best));
 }
 
 export class Theme {

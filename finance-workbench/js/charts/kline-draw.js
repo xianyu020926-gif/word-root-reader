@@ -12,11 +12,12 @@ export class Pen {
   }
 
   /** 开始新的一帧；w/h 是 CSS 尺寸，画布的像素尺寸由调用方设好 */
-  begin(w, h, family) {
+  begin(w, h, theme) {
     const { ctx } = this;
     this.sx = ctx.canvas.width / w;
     this.sy = ctx.canvas.height / h;
-    this.family = family;
+    this.family = theme.font;
+    this.inks = [theme.get('bg'), theme.get('ink')];
     this.lw = Math.max(1, Math.floor(Math.min(this.sx, this.sy) + 0.01)); // 细线的设备像素宽
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -153,9 +154,12 @@ export class Pen {
   }
 
   /** 实底标签，文字颜色按底色自动取黑白 */
+  /** 压在色块上的文字颜色 */
+  inkOn(fill) { return inkOn(fill, this.inks); }
+
   tag(s, x, y, { w, h = 18, bg, color, size = 12, weight = 500, pad = 6, r = 2, border } = {}) {
     this.rect(x, y - h / 2, w, h, bg, { r, border });
-    this.text(s, x + pad, y, { size, weight, color: color ?? inkOn(bg) });
+    this.text(s, x + pad, y, { size, weight, color: color ?? this.inkOn(bg) });
   }
 }
 

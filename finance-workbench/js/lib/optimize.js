@@ -237,6 +237,7 @@ export function invVol(ctx) {
 /**
  * 风险平价：各资产的风险贡献相等（或按 ctx.budget 的比例）。
  * 解 min ½wᵀΣw − λ·Σ bᵢ·ln wᵢ，坐标下降有闭式更新。上下限起作用时，碰到边界的资产停在边界，其余仍保持贡献相等。
+ * 资产波动为零或能互相完全对冲时（多见于样本太少）相等的解不存在，结果带 note 说明。
  */
 export function riskParity(ctx) {
   const p = prepare(ctx);
@@ -262,7 +263,13 @@ export function riskParity(ctx) {
   const toW = x => x.map((v, i) => v / sd[i]);
   const free = toW(run(1, new Array(n).fill(1 / Math.sqrt(n)), false)), total = sum(free), w = free.map(v => v / total);
   if (!w.every(isNum)) return fail(n, '求解失败');
-  if (w.every((v, i) => v >= p.lo[i] - 1e-12 && v <= p.hi[i] + 1e-12)) return exact(w, p.lo, p.hi);
+  // 没碰到边界的资产，贡献与预算之比应当相同；做不到就说明，不能悄悄返回
+  const checked = out => {
+    const share = out.map((v, i) => v * dot(cov[i], out) / b[i]).filter((v, i) => isNum(v) && out[i] > p.lo[i] + 1e-9 && out[i] < p.hi[i] - 1e-9);
+    const equalised = share.length < 2 || Math.max(...share) - Math.min(...share) <= 1e-4 * Math.max(...share.map(Math.abs));
+    return equalised ? out : Object.assign(out, { note: '有资产波动为零或能互相完全对冲，做不到风险贡献相等，结果只保证满足上下限' });
+  };
+  if (w.every((v, i) => v >= p.lo[i] - 1e-12 && v <= p.hi[i] + 1e-12)) return checked(exact(w, p.lo, p.hi));
 
   let x = w.map((v, i) => v * sd[i]), a = 1e-14, z = 1;
   for (let i = 0; i < 80 && sum(toW(run(z, x, true))) < 1; i++) z *= 8;
@@ -271,7 +278,9 @@ export function riskParity(ctx) {
     x = run(m, x, true);
     if (sum(toW(x)) < 1) a = m; else z = m;
   }
-  return exact(toW(run(z, x, true)), p.lo, p.hi);
+  const out = toW(run(z, x, true));
+  // 能完全对冲时 λ 取多小都可能凑不出 100%，改为按比例缩放
+  return checked(Math.abs(sum(out) - 1) < 1e-6 ? exact(out, p.lo, p.hi) : scaleTo(w, p.lo, p.hi));
 }
 
 /** 单链接层次聚类，返回叶子顺序（与 scipy.linkage 的先后约定一致：编号小的在左）。 */

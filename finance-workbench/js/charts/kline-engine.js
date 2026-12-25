@@ -7,7 +7,7 @@ import {
 } from './kline-scale.js';
 import { shapeOf, hitShape, normalizeDrawings, createDrawing } from './kline-tools.js';
 import { OVER, MAIN, Pen, paintCandles, paintLine, paintArea, paintBars, paintDots, paintCloud, paintPrims, isUp } from './kline-draw.js';
-import { Theme, withAlpha, inkOn } from './kline-theme.js';
+import { Theme, withAlpha } from './kline-theme.js';
 import { Input } from './kline-input.js';
 
 const registry = new Map(INDICATORS.map((d) => [d.key, d]));
@@ -421,8 +421,10 @@ export class KLineChart {
       const cell = (name, k, br) => ({ name, br, slot: priceSlot, text: (i) => fmt.num(view[i][k], dp), tone: () => 'ink' });
       const move = (i) => bars[i].c - (bars[i - 1]?.c ?? bars[i].o);
       const tone = (i) => (move(i) > 0 ? 'rise' : move(i) < 0 ? 'fall' : 'ink-2');
+      let most = 0;
+      for (let i = i0; i <= i1; i++) most = Math.max(most, Math.abs(move(i)) || 0);
       const change = [
-        { slot: widest([fmt.signed(core ? core[0] - core[1] : 0, dp)]), text: (i) => fmt.signed(move(i), dp), tone },
+        { slot: widest([fmt.signed(-most, dp)]), text: (i) => fmt.signed(move(i), dp), tone },
         { slot: widest(['+00.00%']), text: (i) => fmt.spct(move(i) / (bars[i].c - move(i))), tone },
       ];
       if (o.type === 'ha') pane.items.push({ name: '平均 K 线' });
@@ -430,7 +432,7 @@ export class KLineChart {
       else pane.items.push(cell('开', 'o'), cell('高', 'h'), cell('低', 'l'), cell('收', 'c'), ...change);
       const second = [];
       if (percent) {
-        if (o.name) second.push({ name: o.name, color: lineType ? 'teal' : 'ink-3', slot, text: (i) => show(bars[i].c), tone: () => 'ink' });
+        if (o.name) second.push({ name: o.name, color: lineType ? 'ink' : 'ink-3', slot, text: (i) => show(bars[i].c), tone: () => 'ink' });
         pane.compare.forEach((c) => second.push({ name: c.name, color: c.color, slot, text: (i) => show(c.values[i]), tone: () => 'ink' }));
       }
       second.push(...this.#studyItems(pen, f, pane.studies, (v) => (percent ? show(v) : fmt.num(v, dp))));
@@ -645,7 +647,7 @@ export class KLineChart {
 
   #paintMain(pen, f) {
     const { theme } = this;
-    pen.begin(f.w, f.h, theme.font);
+    pen.begin(f.w, f.h, this.theme);
     const rule = theme.get('rule'), faint = theme.get('rule-2'), dim = theme.get('ink-3');
     for (const p of f.panes) p.ticks.forEach((t) => pen.hline(0, f.plotW, t.y, faint));
     for (const t of f.ticks) pen.vline(t.x, 0, f.plotH, faint);
@@ -692,7 +694,7 @@ export class KLineChart {
 
     if (o.type === 'line' || o.type === 'area') {
       const closes = view.map((b) => b.c);
-      const color = theme.get('teal');
+      const color = theme.get(pane.compare.length ? 'ink' : 'teal'); // 对比时主线用墨色，和第一条对比线分开
       if (o.type === 'area') paintArea(pen, closes, wide, { color, floor: pane.bottom });
       paintLine(pen, closes, wide, { color, width: 1.75 });
     } else paintCandles(pen, c, o.type);
@@ -805,7 +807,7 @@ export class KLineChart {
         const w = Math.max(15, pen.textWidth(label, 11, 600) + 7);
         const cy = y + d * 11.5;
         pen.rect(x - w / 2, cy - 7.5, w, 15, color, { r: 2 });
-        pen.text(label, x, cy, { size: 11, weight: 600, align: 'center', color: inkOn(color) });
+        pen.text(label, x, cy, { size: 11, weight: 600, align: 'center', color: pen.inkOn(color) });
       });
     }
   }
@@ -851,7 +853,7 @@ export class KLineChart {
 
   #paintOver(pen, f, still = false) {
     const { theme } = this;
-    pen.begin(f.w, f.h, theme.font);
+    pen.begin(f.w, f.h, this.theme);
     this.at = null;
     if (!this.bars.length) return;
     const at = still ? null : this.crossAt(f);
@@ -896,7 +898,7 @@ export class KLineChart {
       const { ctx } = pen;
       ctx.beginPath();
       ctx.arc(at.x, f.panes[0].scale.y(this.view[at.i].c), 4, 0, Math.PI * 2);
-      ctx.fillStyle = theme.get('teal');
+      ctx.fillStyle = theme.get(f.panes[0].compare.length ? 'ink' : 'teal');
       ctx.strokeStyle = theme.get('bg');
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -1245,7 +1247,7 @@ export class KLineChart {
       return new Pen(c.getContext('2d'));
     };
     const [out, layer] = [make(f.h + head), make(f.h)];
-    out.begin(f.w, f.h + head, theme.font);
+    out.begin(f.w, f.h + head, this.theme);
     out.rect(0, 0, f.w, f.h + head, theme.get('bg'));
     if (title) out.text(title, 10, head / 2, { size: 15, weight: 600, color: theme.get('ink') });
     if (note) out.text(note, f.w - 10, head / 2, { size: 12, color: theme.get('ink-3'), align: 'right' });

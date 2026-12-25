@@ -94,7 +94,8 @@ h4 { font: 600 var(--fs-1)/1.4 var(--sans); }
 .kv dd { font-variant-numeric: tabular-nums; text-align: right; }
 
 /* 按钮 */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--ctl); padding: 0 13px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--bg); font-size: var(--fs-1); line-height: 1.3; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--ctl); padding: 0 13px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: var(--fs-1); line-height: 1.3; white-space: nowrap; }
+.link { padding: 0; border: 0; background: none; color: var(--teal); text-decoration: underline; text-underline-offset: 3px; }
 .btn:hover { border-color: var(--ink-3); background: var(--sunken); }
 .btn:active { background: var(--rule-2); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }

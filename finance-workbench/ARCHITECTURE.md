@@ -160,7 +160,7 @@ platform.ai.ask(input, {system,onText,signal,webSearch,tier}) → Promise<{text,
 platform.ai.json(input, opts) → Promise<any>
 ```
 
-## 5. ui/kit.js
+## 5. ui/kit.js（`memo` 从 vendor/preact.js 取；文字按钮用 `class="link"`；只对键盘用户有意义的块加 `class="keys-only"`）
 
 ```js
 Page({title, desc, actions, children})            Panel({title, sub, actions, children, class})
@@ -196,8 +196,13 @@ Histogram({values, bins, fmt, height, refs:[{x,label}], split})  // split 处左
 Waterfall({items:[{label,value,total}], fmt, height})
 Sparkline({values, width=96, height=28, dir, fill})
 FanChart({x, bands:[{name,lo:[],hi:[]}], mid:[], yFmt, height})
-SERIES → ['var(--c1)',…'var(--c8)']
+SERIES → ['var(--c1)',…'var(--c8)']   colorAt(i)  useWidth(ref)  niceTicks
 ```
+补充：
+- 一律传 `fmt`/`yFmt`（只收一个参数），否则提示和表格也会被取成约 3 位有效数字。`height` 是含图例和坐标轴的总高；横向条形图、Heatmap、ShareBar 按内容自定高度。
+- 通用 `ariaLabel`、`table:false`（不要表格切换）。LineChart 另有 `xLabel yLabel`，`bands` 可带 `axis:'y'`，`marks.tone` 取 up/down/warn/teal；FanChart 同样支持，另加 `midName series`。
+- Scatter：`lineName lineColor labels`，点可带 `group`；最大 `size` 在 3–48 之间时当像素直径用。Histogram：`bins` 可传 `[{lo,hi,n}]`，另有 `splitNames colors`。Waterfall：`signed`。Treemap：`range` 固定色阶，`change` 用小数。Sparkline：`width:'100%'`、`dot color`。
+- 涨跌色在自定义 `color` 里写 `var(--rise)` / `var(--fall)`。
 
 ## 7. charts/kline.js（Canvas，触屏可用）
 

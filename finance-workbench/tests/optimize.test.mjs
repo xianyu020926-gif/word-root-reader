@@ -146,6 +146,24 @@ test('矛盾的上下限、奇异协方差、单资产、无效输入', () => {
   assert.deepEqual(O.frontier(null), []); assert.deepEqual(O.randomPorts(null), []); assert.deepEqual(O.blackLitterman().mu, []);
 });
 
+test('回归：两资产角点、完全对冲、奇异协方差加上下限', () => {
+  // 最优解在 100% 单一资产：只剩一个可动资产时的舍入误差曾被当成碰到边界
+  const corner = { mu: [0.1335, -0.014], cov: [[0.051953253529980585, 0.018872216115299954], [0.018872216115299954, 0.08710558264236005]], rf: 0.01 };
+  assert.deepEqual([...O.maxSharpe(corner)], [1, 0]);
+  // 完全负相关：风险贡献无法相等，必须带说明；普通情形不带
+  const hedge = O.riskParity({ cov: [[0.04, -0.04, 0], [-0.04, 0.04, 0], [0, 0, 0.09]] });
+  feasible(hedge, {}); assert.ok(hedge.note.includes('对冲'));
+  assert.equal(O.riskParity(golden.cases[1]).note, undefined);
+  // 3 期样本、9 个资产、带上下限：合计曾经不为 1
+  const r = rng(5);
+  for (let k = 0; k < 40; k++) {
+    const cov = covMatrix(Array.from({ length: 9 }, () => { const s = 0.02 + r() * 0.6; return Array.from({ length: 3 + (k % 3) }, () => randn(r) * s); }));
+    const ctx = { cov, mu: cov.map(() => r() * 0.2 - 0.04), lo: cov.map(() => r() * 0.1), hi: cov.map(() => 0.15 + r() * 0.3) };
+    for (const f of ALL) feasible(O[f](ctx), ctx, `${k} ${f}`);
+    O.frontier(ctx, 6).forEach(p => feasible(p.w, ctx, `${k} frontier`));
+  }
+});
+
 test('随机问题：最优解满足 KKT（可行方向上不能再改进）', () => {
   const r = rng(42);
   for (let k = 0; k < 60; k++) {

@@ -131,6 +131,18 @@ test('Nelson–Siegel：公式、参数还原、拟合残差不差于多起点�
   assert.ok(Number.isNaN(fitNS([{ t: 1, rate: 0.02 }]).b0));
 });
 
+test('Svensson 最优 tau2 落在 30 年上限时仍能很快结束', () => {
+  // 这组数据曾让精修无限循环
+  const points = [[0.25, 0.0142], [0.5, 0.0149], [1, 0.0158], [2, 0.0171], [3, 0.0183], [5, 0.0206], [7, 0.0229], [10, 0.0241], [15, 0.0268], [20, 0.0279], [30, 0.0275]].map(([t, rate]) => ({ t, rate }));
+  const start = performance.now(), nss = fitNS(points, { svensson: true });
+  assert.ok(performance.now() - start < 2000);
+  near(nss.tau2, 30, 1e-9);
+  assert.ok(nss.rmse < fitNS(points).rmse);
+  // 平坦曲线：参数不唯一，但拟合必须精确
+  const flat = fitNS(points.map(x => ({ t: x.t, rate: 0.02 })), { svensson: true });
+  near(flat.rmse, 0, 1e-12);
+});
+
 test('关键利率久期之和等于平行久期，集中在到期附近', () => {
   const flat = { coupon: 0.03, freq: 1, ytm: 0.028, years: 10 };
   const k = keyRates(flat);
