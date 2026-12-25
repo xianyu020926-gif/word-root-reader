@@ -87,7 +87,13 @@ export function createCloud({ uid = 'u-test', delay = 40, answer = () => '这是
         db: { doc, collection }, user: { id: async () => id }, sample,
         downloads: { save: ({ filename, data }) => call('save', filename, typeof data === 'string' ? data : '[二进制]') },
       };
-      window.claude = Object.freeze({ use: async name => { await new Promise(r => setTimeout(r, 60)); return kits[name] ?? null; } });
+      // 发布新版本时的重载：页面先交出状态，新页面再取回。测试里用 __republish() 触发
+      let give = () => null;
+      const kept = sessionStorage.getItem('__hot');
+      sessionStorage.removeItem('__hot');
+      const hot = { snapshot: fn => { give = fn; }, data: kept ? JSON.parse(kept) : {}, ready: fn => setTimeout(() => fn(hot.data), 20) };
+      window.__republish = () => { sessionStorage.setItem('__hot', JSON.stringify(give() ?? {})); location.reload(); };
+      window.claude = Object.freeze({ hot, use: async name => { await new Promise(r => setTimeout(r, 60)); return kits[name] ?? null; } });
     }, [uid, SEGMENT.source]);
   }
   return { docs, files, prompts, install, body: id => { const d = [...docs].find(([p]) => p.endsWith(`/${id}`)); return d && JSON.parse(d[1].data.body); } };

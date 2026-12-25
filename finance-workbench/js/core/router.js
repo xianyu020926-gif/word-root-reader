@@ -42,6 +42,7 @@ export function setSymbol(s) {
   emit();
 }
 export const getSymbol = () => symbol;
+export const here = () => ({ id, params });
 
 export function go(next, p = {}) {
   if (p.symbol) setSymbol(p.symbol);

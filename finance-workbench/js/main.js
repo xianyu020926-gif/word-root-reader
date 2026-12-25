@@ -9,6 +9,7 @@ import { fmt, pctDir, clamp } from './core/format.js';
 import { demoData } from './core/demo.js';
 import { startAlerts } from './core/alerts.js';
 import { SHORTCUTS } from './core/shortcuts.js';
+import { resume, snapshot } from './core/resume.js';
 import { Button, Icon, IconButton, Loading, Note, openModal, toast } from './ui/kit.js';
 
 setPages(PAGES.map(p => p.id));
@@ -219,9 +220,21 @@ addEventListener('keydown', e => {
 /* ---------- 启动 ---------- */
 document.querySelector('link[data-late]').media = 'all';
 store.onStorageError = () => toast('浏览器存储空间不足，新的改动可能无法保存在本机', { tone: 'warn' });
-const mount = document.getElementById('app');
-mount.textContent = '';
-render(html`<${App} />`, mount);
-bootPlatform();
-startAlerts((alert, text) => toast(text, { action: '查看', onAction: () => go('alerts') }));
-import('./core/paper.js').then(m => m.startPaper?.(text => toast(text, { action: '查看', onAction: () => go('paper') })), () => {});
+let started = false;
+function start(saved) {
+  if (started) return;
+  started = true;
+  const mount = document.getElementById('app');
+  mount.textContent = '';
+  render(html`<${App} />`, mount);
+  bootPlatform();
+  startAlerts((alert, text) => toast(text, { action: '查看', onAction: () => go('alerts') }));
+  import('./core/paper.js').then(m => m.startPaper?.(text => toast(text, { action: '查看', onAction: () => go('paper') })), () => {});
+  resume(saved);
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(snapshot);
+if (hot?.ready) {
+  hot.ready(start);
+  setTimeout(start, 1500);
+} else start(hot?.data);

@@ -29,7 +29,11 @@ async function serve() {
     if (await fetch(`http://127.0.0.1:${port}/`).then(r => r.ok, () => false)) break;
     await new Promise(r => setTimeout(r, 100));
   }
+  // 脚本中途出错退出时也要把服务器和临时目录带走
+  const clean = () => { child.kill(); rmSync(dir, { recursive: true, force: true }); };
+  process.once('exit', clean);
   const stop = () => {
+    process.off('exit', clean);
     child.once('exit', () => rmSync(dir, { recursive: true, force: true }));
     child.kill();
   };
