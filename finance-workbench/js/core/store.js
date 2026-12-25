@@ -11,6 +11,7 @@ const SHARD = {
   transactions: x => String(x.date ?? '').slice(0, 4),
   journal: x => String(x.openDate ?? '').slice(0, 4),
   notes: x => x.id,
+  chats: x => x.id,
   bars: x => x.id,
   drawings: x => x.id,
   valuations: x => x.id,

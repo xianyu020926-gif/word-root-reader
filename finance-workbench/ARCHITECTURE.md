@@ -25,12 +25,12 @@ index.html            外壳
 server.mjs            本机服务器（静态 + 实时行情代理 + AI 代理），零依赖
 css/tokens.css        设计令牌（颜色、字号、间距、明暗）
 css/app.css           外壳和通用组件
-css/p-*.css           各页面组自己的样式（home market chart trade portfolio quant derivs finance tools）
+css/p-*.css           各页面组自己的样式（home desk market company chart trade portfolio risk quant derivs finance plan tools）
 js/main.js            启动、外壳、导航、命令面板
 js/registry.js        页面注册表
 js/vendor/            Preact / hooks / htm
 js/core/              platform store market sim universe fundamentals fx format router holdings live
-js/demo/              示例数据（portfolio / finance / research / trading）
+js/demo/              示例数据（portfolio finance goals research alerts journal paper），core/demo.js 汇总
 js/ui/                kit.js（组件） icons.js ai.js（AI 解读弹层）
 js/charts/            basic.js（通用图表） kline.js（专业 K 线）
 js/lib/               纯函数金融计算库（无 DOM、无 store，可在 Node 里测试）
@@ -113,6 +113,8 @@ goals         {id,name,target,saved,currency,deadline,monthly,rate,note}
 loans         {id,name,principal,rate,months,method:'annuity'|'principal',startDate,currency,prepay:[{month,amount,mode}]}
 strategies    {id,name,kind,params,code?}        screens {id,name,rules}      valuations {id,name,symbol,model,inputs}
 optstrats     {id,name,symbol,spot,legs}         layouts {id,name,...}        drawings {id:symbol,items:[]}
+chats         {id,title,messages:[{role,content,sources?}],context}              alertlog {id,alertId,symbol,text,value,t,read}
+snapshots     {id:'YYYY-MM-DD',date,assets,liabilities,net,currency}            // 净资产快照
 文档：prefs{theme,updown,currency,density,fx,…}  paper{…}  home{widgets}  flash{…}
 ```
 
@@ -152,7 +154,7 @@ useHoldings(portfolioId|'all') → {portfolio, base, positions:[{symbol,name,typ
 
 ### core/platform.js
 ```js
-platform.kind → 'claude'|'local'|'web'     usePlatform() → {kind, ai, search, sync:'cloud'|'local'|…}
+platform.kind → 'claude'|'local'|'web'     usePlatform() → {kind, ai, search, download}     useSync()（store.js）→ {mode:'cloud'|'server'|'local', pending, error}
 platform.saveFile(filename, data, mime) → Promise<bool>     platform.copy(text) → Promise<bool>
 platform.ai.ask(input, {system,onText,signal,webSearch,tier}) → Promise<{text,sources:[{url,title}],truncated}>
 platform.ai.json(input, opts) → Promise<any>
@@ -173,7 +175,7 @@ Table({columns:[{key,label,align:'r',render(row,i),sort:true|(row)=>v,width,hide
 Change({value,pct,dp,plain})                      Sym({symbol,sub,to='chart'})           SymbolPicker({value,onChange,types,multi,placeholder})
 Badge({tone:'teal'|'warn'|'up'|'down'|'mute'})    Empty({icon,title,desc,action})        Note({tone:'info'|'warn'})  Progress({value,max,tone,label})
 Menu({label,icon,items:[{label,icon,onClick,danger}]})  Disclosure({title,open,children})  Loading({label,progress})  DemoNote({names})  SourceTag({source})
-openModal(close => vnode, {title,width})  confirmBox({title,desc,ok,danger}) → Promise<bool>  promptBox({title,label,value}) → Promise<string|null>
+openModal(({close}) => vnode, {title,width})  confirmBox({title,desc,ok,danger}) → Promise<bool>  promptBox({title,label,value}) → Promise<string|null>
 toast(text, {tone:'ok'|'warn', action, onAction})
 useLocal(key, initial) → [v,set]   useSize(ref) → {w,h}   useInterval(fn,ms)   useDebounced(v,ms)
 Icon({name,size})  // 名字见 js/ui/icons.js
@@ -296,4 +298,39 @@ parse(text)→{header,rows} stringify(rows,cols) parseBars(text)→{bars,format,
 ## 9. 测试与自查
 
 - 单元测试：`node --test finance-workbench/tests/`
-- 看页面：`node finance-workbench/tests/tools/shot.mjs <pageId> [--w 1280] [--h 900] [--dark] [--out 路径] [--full] [--do "js 表达式"]`，会打印控制台错误和横向溢出。
+- 看页面：`node finance-workbench/tests/tools/shot.mjs <pageId> [--w 1280] [--h 900] [--dark] [--touch] [--full] [--empty] [--out 路径] [--do "js 表达式"]`，会打印控制台错误和横向溢出。自带临时服务器，不用先启动什么。
+- 较长的交互脚本：`import { open } from '…/tests/tools/browser.mjs'`，`const { page, sleep, errors, shot, overflow, close } = await open('ledger', { w: 390 })`。
+- 不要留常驻的服务器进程。
+
+## 10. 页面开发约定
+
+**页面间跳转参数**（`go(id, params)`，页面用 props.params 接收；同页再次跳转时 params 会变，要用 effect 响应）
+```
+任意标的页  {symbol}              chart company paper backtest valuation options alerts watchlist notes
+新建        {action:'new', …预填字段}   portfolio(type,symbol,qty,price) ledger(type,amount,…) notes(title,body,symbol) alerts(symbol,kind,op,value) journal(交易字段) calendar(date)
+其他        glossary{term} data{tab} calculators{tool} assistant{prompt} portfolio{tab,id} markets{tab} company{tab} goals{tab} loans{tab}
+```
+
+**共享模块**（谁负责实现见分工，其他页面只调用）
+```js
+lib/events.js     eventsBetween(from, to, {user=[], symbols=[], recurring=[], loans=[]}) → [{id,date,time?,title,kind,symbol?,note?,source:'rule'|'user'|'bill'}]  // 按日期升序
+lib/glossary.js   TERMS → [{id,zh,en,ja,kana,abbr,cat,def,formula?,example?}]   CATEGORIES
+core/paper.js     startPaper(notify)  usePaper() → {account, positions, orders, equity,…}  paper.place(order) paper.cancel(id)
+core/alerts.js    evaluate(alert)→{value,hit}  describe(alert)→string  INDICATOR_ALERTS
+```
+
+**新增文件**：页面专属的纯逻辑放 `js/lib/<页面id>*.js`，测试放 `tests/<页面id>*.test.mjs`；页面太长时把子组件放 `js/pages/<页面id>/*.js`。单个文件控制在 600 行左右以内。样式只写在分给你的 `css/p-*.css`，类名带页面前缀（如 `.ch-…`）。
+
+**每个页面都要做到**
+1. 首屏就有内容：默认值算得出结果，不要让人先填一堆表单。首次使用、清空示例后（`--empty`）有明确的空状态和下一步按钮。
+2. 展示示例数据时放 `DemoNote`；模拟行情相关的结论写清"模拟"。
+3. 删除类操作立即执行并给"撤销"（`toast` 的 action），不可恢复的才用 `confirmBox`。
+4. 参数、筛选、标签页用 `useLocal` 记住；用户明确保存的内容进 `store`。
+5. 每秒刷新的只有必须刷新的小组件：在小组件里调 `useQuote`，不要让整页每秒重算；重计算用 `useMemo`，依赖里不放 tick。
+6. 公式口径用 `Disclosure` 或字段 `hint` 简短写明；不写长篇说明，不写"使用方法"段落。
+7. 数字右对齐、有单位、小数位合理；正负有符号；金额带币种。
+8. 键盘可用，图标按钮有 label；360 / 700 / 1280 宽、明暗两套都自己截图看过。
+9. AI 相关按钮只在 `usePlatform().ai` 为真时出现，页面没有 AI 也完整可用。
+10. 导出用 `platform.saveFile`（CSV 用 `lib/csv.js` 的 `stringify`）。
+
+**示例数据**：各自的 `js/demo/*.js` 导出 `xxxDemo() → {集合名:[…], $docs:{…}}`，id 一律以 `demo-` 开头，日期相对今天生成，数量适中且真实可信（不要"测试1"）。账户、标的 id 跨文件引用时用约定值：账户 `demo-acc-bank`（工资卡）、`demo-acc-wallet`（电子钱包）、`demo-acc-credit`（信用卡）、`demo-acc-cash`（现金）、`demo-acc-invest`（券商账户，portfolioId 指向 `demo-core`）；组合 `demo-core`、`demo-global`。

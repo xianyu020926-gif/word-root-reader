@@ -32,23 +32,48 @@ async function connectCloud(c) {
   } catch { /* 忽略 */ }
 
   const col = db.collection(`data/users/${uid}/fw/shards`);
-  const write = async (id, body) => {
+  const parts = new Map(); // 文档 id → 目前占用的分块数
+  const put = async (id, data) => {
     try {
-      await col.doc(id).set({ body: JSON.stringify(body) });
+      await col.doc(id).set(data);
     } catch (e) {
       const err = new Error(SYNC_TEXT[e?.code] ?? '云端保存失败，稍后自动重试');
       err.fatal = FATAL.has(e?.code);
       throw err;
     }
   };
+  // 单个文档有大小上限，长内容切块保存；先写后面的块，最后写第 0 块，读的一方按版本号拼接
+  const write = async (id, body) => {
+    const chunks = split(JSON.stringify(body));
+    const rev = Date.now().toString(36);
+    for (let i = chunks.length - 1; i >= 0; i--) {
+      await put(i ? `${id}~${i}` : id, { body: chunks[i], ...(chunks.length > 1 ? { rev, n: chunks.length } : {}) });
+    }
+    const before = parts.get(id) ?? 1;
+    parts.set(id, chunks.length);
+    for (let i = chunks.length; i < before; i++) await col.doc(`${id}~${i}`).delete().catch(() => {});
+  };
+  const read = snap => {
+    const all = new Map(snap.docs.map(d => [d.id, d.data()]));
+    const out = [];
+    for (const [id, d] of all) {
+      if (/~\d+$/.test(id)) continue;
+      const n = d.n ?? 1;
+      parts.set(id, n);
+      const texts = [d.body];
+      for (let i = 1; i < n; i++) {
+        const p = all.get(`${id}~${i}`);
+        if (p?.rev === d.rev) texts.push(p.body);
+      }
+      if (texts.length !== n) continue; // 另一台设备正写到一半，等下一次快照
+      try { out.push(JSON.parse(texts.join(''))); } catch { /* 跳过坏文档 */ }
+    }
+    return out;
+  };
   let first = true;
   col.onSnapshot(
     snap => {
-      const shards = [];
-      for (const d of snap.docs) {
-        try { shards.push(JSON.parse(d.data().body)); } catch { /* 跳过坏文档 */ }
-      }
-      const stale = store.mergeShards(shards);
+      const stale = store.mergeShards(read(snap));
       // 只有拿到服务端确认过的完整结果，才允许把本机独有的数据写上去
       if (first && !snap.metadata.fromCache) {
         first = false;
@@ -57,6 +82,25 @@ async function connectCloud(c) {
     },
     e => store.detachRemote(SYNC_TEXT[e?.code] ?? '云端同步不可用，数据暂存本机'),
   );
+}
+/** 按 UTF-8 字节数切块，不切断代理对 */
+export function split(text, limit = 180000) {
+  if (text.length * 3 <= limit) return [text];
+  const out = [];
+  let from = 0, bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    const pair = c >= 0xd800 && c < 0xdc00;
+    bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : pair ? 4 : 3;
+    if (pair) i++;
+    if (bytes >= limit) {
+      out.push(text.slice(from, i + 1));
+      from = i + 1;
+      bytes = 0;
+    }
+  }
+  if (from < text.length) out.push(text.slice(from));
+  return out;
 }
 
 /* ---------- 本机服务器文件 ---------- */
