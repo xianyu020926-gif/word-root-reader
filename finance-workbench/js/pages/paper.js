@@ -24,7 +24,7 @@ export default function Paper({ params }) {
   const a = p.account;
   const cash = x => fmt.money(x, a?.currency ?? 'CNY', 0);
   const bench = a && a.ret !== undefined ? benchReturn(p.state.started) : NaN;
-  return html`<${Page} title="模拟交易" desc="用虚拟资金练习，按模拟行情撮合，关掉页面后挂单照样生效。" actions=${html`<${Button} size="sm" icon="settings" onClick=${() => openSettings(p)}>${a && !p.demo ? '账户设置' : '开立我的账户'}<//>`}>
+  return html`<${Page} title="模拟交易" desc="用虚拟资金练习，按模拟行情撮合，关掉页面后挂单照样生效。" actions=${html`<${Button} size="sm" icon="sliders" onClick=${() => openSettings(p)}>${a && !p.demo ? '账户设置' : '开立我的账户'}<//>`}>
     ${p.demo && html`<${Note}>现在看到的是示例账户。下第一笔单时会换成你自己的空账户（100 万元）。<//>`}
     ${a && html`<${Stats} items=${[
       { label: '总资产', value: cash(a.equity), delta: fmt.spct(a.ret, 2), dir: a.ret > 0 ? 'up' : a.ret < 0 ? 'down' : '', hint: Number.isFinite(bench) ? `同期沪深 300 模拟 ${fmt.spct(bench, 2)}` : '' },

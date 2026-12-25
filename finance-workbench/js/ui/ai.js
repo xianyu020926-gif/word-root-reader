@@ -1,6 +1,9 @@
 // AI 解读：任何页面放一个按钮，把当前页面的数据交给 AI 说明。没有 AI 能力时按钮不出现。
 import { html, useEffect, useRef, useState } from '../vendor/preact.js';
 import { platform, usePlatform } from '../core/platform.js';
+import { market, useQuote } from '../core/market.js';
+import { fmt } from '../core/format.js';
+import { go } from '../core/router.js';
 import { Button, Icon, Note, openModal, toast } from './kit.js';
 
 const SYSTEM = `你是一名严谨的金融分析助手，为个人用户解读他们自己工作台里的数据。
@@ -9,17 +12,27 @@ const SYSTEM = `你是一名严谨的金融分析助手，为个人用户解读�
 - 只依据提供的数据，不编造新闻、公司消息或外部事实；数据不足就直说。
 - 行情里标为"模拟"的价格和公司都是虚构的，不要当成真实市场。
 - 不给出"买入/卖出"指令，可以列出值得检查的风险和问题。
-- 不要使用表情符号。可用 Markdown 的小标题、列表和加粗，不要用表格。`;
+- 不要使用表情符号。可用 Markdown 的小标题、列表、加粗；数字对比较多时可用一张小表格。`;
 
-/** 安全的 Markdown 子集：只产生 Preact 节点，不碰 innerHTML */
-export function Markdown({ text }) {
-  const out = [];
+/** [[代码]]：显示名称和现价，点开看图 */
+function Ref({ code }) {
+  const q = useQuote(code), inst = market.get(code);
+  if (!inst) return html`<code>${code}</code>`;
+  return html`<button type="button" class="md-ref" onClick=${() => go('chart', { symbol: inst.symbol })}>${inst.name}${q && html` <span class=${q.pct > 0 ? 'up' : q.pct < 0 ? 'down' : 'flat'}>${fmt.price(inst.symbol, q.price)} ${fmt.spct(q.pct)}</span>`}</button>`;
+}
+const cells = line => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(x => x.trim().replaceAll('\\|', '|'));
+const NUMERIC = /^[-+−¥$€£]?[\d,.]+\s*(%|万|亿|倍|x|bp)?$/;
+
+/** 安全的 Markdown 子集：只产生 Preact 节点，不碰 innerHTML。onTask(行号) 用来勾选任务 */
+export function Markdown({ text, onTask }) {
+  const out = [], lines = String(text ?? '').split('\n');
   let list = null, code = null;
   const flush = () => {
-    if (list) out.push(html`<${list.tag}>${list.items.map((x, i) => html`<li key=${i}>${inline(x)}</li>`)}<//>`);
+    if (list) out.push(html`<${list.tag} class=${list.task ? 'md-tasks' : ''}>${list.items}<//>`);
     list = null;
   };
-  for (const line of String(text ?? '').split('\n')) {
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n];
     if (/^```/.test(line)) {
       if (code) {
         out.push(html`<pre>${code.join('\n')}</pre>`);
@@ -34,18 +47,28 @@ export function Markdown({ text }) {
       code.push(line);
       continue;
     }
-    const h = /^(#{1,4})\s+(.*)/.exec(line);
-    const li = /^\s*([-*•]|\d+[.)、])\s+(.*)/.exec(line);
+    if (/^\s*\|.*\|/.test(line) && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[n + 1] ?? '')) {
+      flush();
+      const head = cells(line), rows = [];
+      let k = n + 2;
+      for (; /^\s*\|/.test(lines[k] ?? ''); k++) rows.push(cells(lines[k]));
+      const right = head.map((_, c) => rows.length > 0 && rows.every(r => !r[c] || NUMERIC.test(r[c].replaceAll('*', ''))));
+      out.push(html`<div class="tbl-wrap"><table class="tbl"><thead><tr>${head.map((h, c) => html`<th class=${right[c] ? 'r' : ''}>${inline(h)}</th>`)}</tr></thead><tbody>${rows.map(r => html`<tr>${head.map((_, c) => html`<td class=${right[c] ? 'r' : ''}>${inline(r[c] ?? '')}</td>`)}</tr>`)}</tbody></table></div>`);
+      n = k - 1;
+      continue;
+    }
+    const h = /^(#{1,4})\s+(.*)/.exec(line), task = /^\s*[-*•]\s+\[([ xX])\]\s+(.*)/.exec(line), li = /^\s*([-*•]|\d+[.)、])\s+(.*)/.exec(line);
     if (h) {
       flush();
       out.push(h[1].length < 3 ? html`<h3>${inline(h[2])}</h3>` : html`<h4>${inline(h[2])}</h4>`);
     } else if (li) {
       const tag = /\d/.test(li[1]) ? 'ol' : 'ul';
-      if (list?.tag !== tag) {
+      if (list?.tag !== tag || list.task !== !!task) {
         flush();
-        list = { tag, items: [] };
+        list = { tag, items: [], task: !!task };
       }
-      list.items.push(li[2]);
+      const done = task && task[1] !== ' ', at = n;
+      list.items.push(task ? html`<li class=${done ? 'done' : ''}><label><input type="checkbox" checked=${done} disabled=${!onTask} onChange=${() => onTask?.(at)} /><span>${inline(task[2])}</span></label></li>` : html`<li>${inline(li[2])}</li>`);
     } else if (/^\s*>\s?/.test(line)) {
       flush();
       out.push(html`<blockquote>${inline(line.replace(/^\s*>\s?/, ''))}</blockquote>`);
@@ -61,14 +84,16 @@ export function Markdown({ text }) {
   if (code) out.push(html`<pre>${code.join('\n')}</pre>`);
   return html`<div class="md">${out}</div>`;
 }
+export const Inline = ({ text }) => inline(String(text ?? ''));
 function inline(s) {
   const parts = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*[^*\s][^*]*\*)/g;
+  const re = /(\[\[[A-Za-z0-9.^_-]{1,24}\]\]|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*[^*\s][^*]*\*)/g;
   let last = 0;
   for (const m of s.matchAll(re)) {
     if (m.index > last) parts.push(s.slice(last, m.index));
     const x = m[0];
-    if (x.startsWith('**')) parts.push(html`<strong>${x.slice(2, -2)}</strong>`);
+    if (x.startsWith('[[')) parts.push(html`<${Ref} code=${x.slice(2, -2).toUpperCase()} />`);
+    else if (x.startsWith('**')) parts.push(html`<strong>${x.slice(2, -2)}</strong>`);
     else if (x.startsWith('`')) parts.push(html`<code>${x.slice(1, -1)}</code>`);
     else if (x.startsWith('[')) {
       const [, label, url] = /^\[([^\]]+)\]\((.+)\)$/.exec(x);
