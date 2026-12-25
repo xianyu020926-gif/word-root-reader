@@ -6,7 +6,8 @@ export const DAY = 86400000;
 export const TZ = 8 * 3600000; // 北京时间
 const START = Date.UTC(2020, 0, 1) / DAY;
 const ANCHOR_I = ANCHOR / DAY - START;
-const HORIZON = 6500; // 预生成到 2037 年，逐日揭示
+// 序列按种子逐日递推，前缀与总长无关；多生成一段，页面长开跨日也够用
+const HORIZON = Math.max(2750, Math.ceil(((Date.now() + 8 * 3600000) / DAY - START + 60) / 250) * 250);
 const MIN = 1440;
 const YEAR = 365;
 
