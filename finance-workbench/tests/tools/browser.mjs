@@ -4,9 +4,11 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -20,12 +22,18 @@ const freePort = () => new Promise(ok => {
 
 async function serve() {
   const port = await freePort();
-  const child = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' }, stdio: 'ignore' });
+  // 每次都用自己的临时数据目录，互不串数据，也不碰用户的 .data
+  const dir = mkdtempSync(join(tmpdir(), 'fw-'));
+  const child = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir }, stdio: 'ignore' });
   for (let i = 0; i < 60; i++) {
     if (await fetch(`http://127.0.0.1:${port}/`).then(r => r.ok, () => false)) break;
     await new Promise(r => setTimeout(r, 100));
   }
-  return { port, stop: () => child.kill() };
+  const stop = () => {
+    child.once('exit', () => rmSync(dir, { recursive: true, force: true }));
+    child.kill();
+  };
+  return { port, stop };
 }
 
 /** opts: w h dark touch empty wait storage（写入 localStorage 的键值） path（默认应用首页） */

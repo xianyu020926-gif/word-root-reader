@@ -1,7 +1,7 @@
-// 自选列表用到的日线统计。bars 为升序日线，末根是当天。
+// 自选列表用到的日线统计。bars 为升序日线，末根是当天；elapsed 是当天已走完的比例，用来折算量比。
 const DAY = 86400000;
 
-export function rowMetrics(bars) {
+export function rowMetrics(bars, elapsed = 1) {
   const n = bars.length;
   if (!n) return { r5: NaN, r20: NaN, ytd: NaN, pos52: NaN, high52: NaN, low52: NaN, volRatio: NaN, spark: [] };
   const last = bars[n - 1].c;
@@ -16,7 +16,7 @@ export function rowMetrics(bars) {
   return {
     r5: back(5), r20: back(20), ytd: prev ? last / prev.c - 1 : NaN,
     high52, low52, pos52: high52 > low52 ? (last - low52) / (high52 - low52) : NaN,
-    volRatio: avg > 0 ? bars[n - 1].v / avg : NaN,
+    volRatio: avg > 0 ? bars[n - 1].v / avg / elapsed : NaN,
     spark: bars.slice(-30).map(b => b.c),
   };
 }

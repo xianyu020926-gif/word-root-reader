@@ -5,20 +5,9 @@ import {
 } from '../ui/kit.js';
 import { store, useCollection } from '../core/store.js';
 import { market, useQuote, useTick } from '../core/market.js';
-import { INDICATOR_ALERTS, describe, evaluate } from '../core/alerts.js';
+import { INDICATOR_ALERTS, alertGap, alertValue, describe, evaluate } from '../core/alerts.js';
 import { getSymbol } from '../core/router.js';
 import { clamp, fmt } from '../core/format.js';
-
-const showValue = (a, v) => (a.kind === 'price' ? fmt.price(a.symbol, v) : a.kind === 'pct' ? fmt.spct(v) : a.indicator === 'rsi' ? fmt.num(v, 1) : a.indicator === 'vol' ? `${fmt.num(v, 2)} 倍` : fmt.spct(v, 1));
-// 距离统一成"还差多少"：价格用百分比，比率用百分点，RSI 和量比用数值
-function gapOf(a, v) {
-  const up = a.op === '>=' || a.op === 'crossUp';
-  if (a.kind === 'price') return { gap: up ? a.value / v - 1 : 1 - a.value / v, text: x => fmt.pct(x) };
-  const d = up ? a.value - v : v - a.value;
-  if (a.kind === 'indicator' && a.indicator === 'rsi') return { gap: d / 100, text: () => fmt.num(d, 1) };
-  if (a.kind === 'indicator' && a.indicator === 'vol') return { gap: d / 10, text: () => `${fmt.num(d, 2)} 倍` };
-  return { gap: d, text: x => `${fmt.num(x * 100, 2)} 个百分点` };
-}
 
 const TEMPLATES = [
   { name: '突破今日最高', make: q => ({ kind: 'price', op: '>=', value: q.high }) },
@@ -53,15 +42,15 @@ function WatchTable({ alerts }) {
   useTick(2000);
   const rows = alerts.map(a => {
     const { value } = evaluate(a);
-    const { gap, text } = gapOf(a, value);
-    return { ...a, now: value, gap, gapText: text(gap), rank: a.active ? gap : 99 + gap };
+    const { gap, text } = alertGap(a, value);
+    return { ...a, now: value, gap, gapText: text, rank: a.active ? gap : 99 + gap };
   });
   if (!rows.length) return html`<${Empty} icon="bell" title="还没有预警" desc="价格、涨跌幅或技术指标到达你设的水平时，这里会提醒。" action=${html`<${Button} kind="primary" onClick=${() => editAlert()}>新建预警<//>`} />`;
   const toggle = a => store.patch('alerts', a.id, { active: !a.active, ...(a.active ? {} : { triggeredAt: null }) });
   return html`<${Table} rows=${rows} sort=${{ key: 'rank', dir: 'asc' }} columns=${[
     { key: 'symbol', label: '标的', sort: r => market.get(r.symbol)?.name ?? r.symbol, render: r => html`<${Sym} symbol=${r.symbol} />` },
     { key: 'rule', label: '条件', render: r => html`<span class="al-rule">${describe(r).replace(`${market.get(r.symbol)?.name ?? r.symbol} `, '')}</span>${r.note && html`<br /><small class="muted">${r.note}</small>`}` },
-    { key: 'now', label: '现在', align: 'r', render: r => showValue(r, r.now) },
+    { key: 'now', label: '现在', align: 'r', render: r => alertValue(r, r.now) },
     { key: 'rank', label: '距离触发', align: 'r', sort: true, render: r => html`<${Gap} row=${r} />` },
     { key: 'state', label: '状态', hideSm: true, render: r => (r.active ? html`<${Badge} tone="teal">${r.repeat ? '重复提醒' : '监控中'}<//>` : r.triggeredAt ? html`<${Badge}>${fmt.ago(r.triggeredAt)}触发<//>` : html`<${Badge}>已暂停<//>`) },
     { key: 'm', label: '', align: 'r', render: r => html`<${Menu} label="预警操作" items=${[
@@ -116,7 +105,7 @@ function Form({ preset, close }) {
   const q = useQuote(v.symbol);
   const { value: now, hit } = evaluate(v);
   const plain = v.kind === 'price' || (v.kind === 'indicator' && ['rsi', 'vol'].includes(v.indicator));
-  const { gap, text } = gapOf(v, now);
+  const { gap, text } = alertGap(v, now);
   const setKind = kind => put({ kind, value: kind === 'price' ? q.price : kind === 'pct' ? 0.05 : v.indicator === 'rsi' ? 30 : 0, op: kind === 'indicator' ? '<=' : '>=' });
   const setInd = indicator => put({ indicator, value: { rsi: 30, vol: 2, high52: -0.1 }[indicator] ?? 0, op: indicator === 'vol' ? '>=' : '<=' });
   const dp = market.get(v.symbol)?.dp ?? 2;
@@ -137,7 +126,7 @@ function Form({ preset, close }) {
       <${Field} label="方向"><${Seg} value=${v.op === 'crossUp' ? '>=' : v.op === 'crossDown' ? '<=' : v.op} onChange=${op => put({ op })} items=${[{ id: '>=', label: '达到或高于' }, { id: '<=', label: '达到或低于' }]} /><//>
       <${Field} label="数值"><${NumInput} value=${v.value} onChange=${value => put({ value })} pct=${!plain} dp=${v.kind === 'price' ? dp : undefined} step=${v.kind === 'price' ? 10 ** -dp : undefined} suffix=${v.kind === 'price' ? market.get(v.symbol)?.currency : v.indicator === 'vol' && v.kind === 'indicator' ? '倍' : undefined} /><//>
     </div>
-    <p class="al-now">现在 <strong class="tnum">${showValue(v, now)}</strong>${Number.isFinite(gap) && (hit ? '，条件已经满足，保存后会马上提醒一次。' : `，还差 ${text(gap)}。`)}</p>
+    <p class="al-now">现在 <strong class="tnum">${alertValue(v, now)}</strong>${Number.isFinite(gap) && (hit ? '，条件已经满足，保存后会马上提醒一次。' : `，还差 ${text}。`)}</p>
     <${Field} label="备注"><${Input} value=${v.note} onInput=${note => put({ note })} placeholder="触发时要做什么" maxlength="120" /><//>
     <${Check} checked=${v.repeat} onChange=${repeat => put({ repeat })} label="触发后继续监控，离开再回来时重新提醒" />
     <div class="dlg-f"><${Button} onClick=${() => close()}>取消<//><${Button} kind="primary" type="submit" disabled=${!Number.isFinite(v.value)}>${preset.id ? '保存修改' : '开始监控'}<//></div>

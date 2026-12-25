@@ -36,6 +36,8 @@ test('最小方差、最大夏普、最大分散、凯利、目标收益与 SLSQ
       near(dot(w, c.mu), t.ret, 1e-9, `${k} 目标收益`);
       assert.ok(variance(w, c.cov) <= t.var * (1 + 1e-7), `${k} target 方差`);
     }
+    // 可行收益范围与线性规划一致，出界即拒绝
+    c.range.forEach((edge, j) => { const out = j ? 1e-4 : -1e-4; assert.ok(O.target(c, edge + out).every(Number.isNaN), `${k} 出界`); near(dot(O.target(c, edge - out / 100), c.mu), edge - out / 100, 1e-9); });
   });
 });
 
@@ -159,9 +161,11 @@ test('随机问题：最优解满足 KKT（可行方向上不能再改进）', (
       assert.ok(!(up - down > 1e-5 * scale), `${k} ${name} KKT ${(up - down) / scale}`);
     }
     if (Math.max(...mu) > 0) {
-      const w = O.maxSharpe(ctx), s = O.evaluate(w, ctx).sharpe;
+      const w = O.maxSharpe(ctx), { ret, vol, sharpe } = O.evaluate(w, ctx);
       feasible(w, ctx, `${k} maxSharpe`);
-      for (const p of O.randomPorts(ctx, 60, k)) assert.ok(p.sharpe <= s * (1 + 1e-7) + 1e-9, `${k} maxSharpe`);
+      // 样本少于资产时可能配出样本内零波动的组合：夏普为无穷大（evaluate 给 NaN），不可能再有更好的
+      if (vol === 0) assert.ok(ret > 0 && Number.isNaN(sharpe), `${k} 零波动`);
+      else for (const p of O.randomPorts(ctx, 60, k)) assert.ok(p.sharpe <= sharpe * (1 + 1e-7) + 1e-9, `${k} maxSharpe`);
     }
   }
 });

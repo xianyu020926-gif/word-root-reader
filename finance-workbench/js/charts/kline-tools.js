@@ -124,6 +124,14 @@ const DEFS = {
       const a2 = { x: a.x + off.x, y: a.y + off.y }, b2 = { x: b.x + off.x, y: b.y + off.y };
       return [area([a, b, b2, a2], { hit: 'selected' }), seg(a, b), seg(a2, b2), seg(mid(a, a2), mid(b, b2), { dash: [5, 4], w: 1, a: 0.7 })];
     },
+    // 第三个手柄沿平行边收到两端之间，不悬在线外
+    handles: ([a, b, c]) => {
+      const list = [a, b].map((q, i) => ({ x: q.x, y: q.y, i }));
+      if (!c) return list;
+      const x = Math.abs(b.x - a.x) < 1 ? c.x : clamp(c.x, Math.min(a.x, b.x), Math.max(a.x, b.x));
+      const y = x === c.x ? c.y : c.y + ((x - c.x) * (b.y - a.y)) / (b.x - a.x);
+      return [...list, { x, y, i: 2 }];
+    },
   },
   pitchfork: {
     name: '音叉线', steps: ['起点', '上沿', '下沿'],

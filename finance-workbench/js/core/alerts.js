@@ -8,21 +8,21 @@ export const INDICATOR_ALERTS = [
   { key: 'ma20', name: '20 日均线', desc: '价格相对 20 日均线的偏离，填 0 表示触及均线' },
   { key: 'ma60', name: '60 日均线', desc: '价格相对 60 日均线的偏离，填 0 表示触及均线' },
   { key: 'high52', name: '距 52 周高点', desc: '价格相对 52 周最高价的回撤，例如 −10%' },
-  { key: 'vol', name: '量比', desc: '今日成交量相对过去 5 日均量的倍数' },
+  { key: 'vol', name: '量比', desc: '今日成交速度相对过去 5 日平均的倍数' },
 ];
 
 function indicatorValue(key, symbol) {
-  const bars = market.bars(symbol, '1d', { count: 260 });
+  const bars = market.bars(symbol, '1d', { count: 380 });
   if (bars.length < 21) return NaN;
   const c = bars.map(b => b.c);
   const last = c[c.length - 1];
   const avg = n => c.slice(-n).reduce((a, x) => a + x, 0) / Math.min(n, c.length);
   if (key === 'ma20') return last / avg(20) - 1;
   if (key === 'ma60') return last / avg(60) - 1;
-  if (key === 'high52') return last / Math.max(...bars.slice(-252).map(b => b.h)) - 1;
+  if (key === 'high52') return last / Math.max(...bars.filter(b => b.t > bars[bars.length - 1].t - 365 * 86400000).map(b => b.h)) - 1;
   if (key === 'vol') {
     const v = bars.map(b => b.v);
-    return v[v.length - 1] / (v.slice(-6, -1).reduce((a, x) => a + x, 0) / 5);
+    return v[v.length - 1] / (v.slice(-6, -1).reduce((a, x) => a + x, 0) / 5) / market.elapsed(symbol);
   }
   // Wilder RSI
   let up = 0, dn = 0;
@@ -73,4 +73,19 @@ export function checkAlerts(onHit) {
 }
 export function startAlerts(onHit) {
   timer ??= setInterval(() => !document.hidden && checkAlerts(onHit), 5000);
+}
+
+/** 预警的当前值，按类型格式化 */
+export const alertValue = (a, v) => (a.kind === 'price' ? fmt.price(a.symbol, v) : a.kind === 'pct' ? fmt.spct(v) : a.indicator === 'rsi' ? fmt.num(v, 1) : a.indicator === 'vol' ? `${fmt.num(v, 2)} 倍` : fmt.spct(v, 1));
+/** 还差多少触发。gap ≤ 0 表示已满足；不同类型的 gap 折成可比较的小数，用来排序和画进度 */
+export function alertGap(a, v) {
+  const up = a.op === '>=' || a.op === 'crossUp';
+  if (a.kind === 'price') {
+    const gap = up ? a.value / v - 1 : 1 - a.value / v;
+    return { gap, text: fmt.pct(gap) };
+  }
+  const d = up ? a.value - v : v - a.value;
+  if (a.kind === 'indicator' && a.indicator === 'rsi') return { gap: d / 100, text: fmt.num(d, 1) };
+  if (a.kind === 'indicator' && a.indicator === 'vol') return { gap: d / 10, text: `${fmt.num(d, 2)} 倍` };
+  return { gap: d, text: `${fmt.num(d * 100, 2)} 个百分点` };
 }

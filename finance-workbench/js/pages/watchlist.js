@@ -125,7 +125,7 @@ function Rows({ list, cols, group, rowMenu }) {
   const quick = useTick(5000);
   const stats = useMemo(() => new Map(list.symbols.map(s => {
     const f = market.get(s)?.type === 'stock' ? market.fundamentals(s) : null;
-    return [s, { ...rowMetrics(market.bars(s, '1d', { count: 380 })), pe: f?.pe ?? NaN, cap: f ? fx.convert(f.marketCap, market.get(s).currency, 'CNY') : NaN }];
+    return [s, { ...rowMetrics(market.bars(s, '1d', { count: 380 }), market.elapsed(s)), pe: f?.pe ?? NaN, cap: f ? fx.convert(f.marketCap, market.get(s).currency, 'CNY') : NaN }];
   })), [list.symbols, slow]);
   const rows = useMemo(() => list.symbols.map(s => ({ symbol: s, ...stats.get(s), price: market.quote(s).price, pct: market.quote(s).pct, note: list.notes?.[s] ?? '' })), [stats, quick, list]);
   const pct = key => ({ align: 'r', sort: true, render: r => html`<${Change} plain pct=${r[key]} />` });
@@ -206,7 +206,7 @@ function bulkAdd(add) {
 }
 function exportCsv(list) {
   const rows = list.symbols.map(s => {
-    const i = market.get(s), q = market.quote(s), m = rowMetrics(market.bars(s, '1d', { count: 380 }));
+    const i = market.get(s), q = market.quote(s), m = rowMetrics(market.bars(s, '1d', { count: 380 }), market.elapsed(s));
     const p = x => (Number.isFinite(x) ? +(x * 100).toFixed(2) : '');
     return { 代码: s, 名称: i?.name, 类型: TYPE_NAME[i?.type], 币种: i?.currency, 现价: q.price, '涨跌幅%': p(q.pct), '5日%': p(m.r5), '20日%': p(m.r20), '今年%': p(m.ytd), 备注: list.notes?.[s] ?? '' };
   });

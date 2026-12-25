@@ -30,5 +30,20 @@ n00, n01, n10, n11 = [int(((a == i) & (b == j)).sum()) for i in (0, 1) for j in 
 L = lambda s, h, q: (s * np.log(1 - q) if s else 0) + (h * np.log(q) if h else 0)
 lri = -2 * (L(n00 + n10, n01 + n11, (n01 + n11) / (N - 1)) - L(n00, n01, n01 / (n00 + n01)) - (L(n10, n11, n11 / (n10 + n11)) if n10 + n11 else 0))
 out["backtest"] = {"n": n, "last": float(hist[-1]), "breaches": x, "lr": float(lr), "p": float(stats.chi2.sf(lr, 1)), "counts": [n00, n01, n10, n11], "lrInd": float(lri), "pInd": float(stats.chi2.sf(lri, 1)), "pCC": float(stats.chi2.sf(lr + lri, 2))}
+# 储蓄与退休计划：numpy 独立模拟（montecarlo.test.mjs 用）
+def plan(start, monthly, years, mu, sigma, inflation, withdrawAfter, withdraw, N=200000):
+    g, v, dead = np.random.default_rng(1), np.full(N, float(start)), np.zeros(N, int)
+    d, s = (np.log1p(mu) - sigma**2 / 2) / 12, sigma / 12**0.5
+    for m in range(1, years * 12 + 1):
+        if m > withdrawAfter * 12:
+            need = withdraw * (1 + inflation) ** ((m - 1) / 12)
+            dead[(dead == 0) & (v < need)] = m
+            v = np.where(dead > 0, 0, v - need)
+        v = v * np.exp(d + s * g.standard_normal(N)) + (monthly if m <= withdrawAfter * 12 else 0)
+    return {"successRate": float((dead == 0).mean()), "ruinAge": float(np.median(dead[dead > 0]) / 12), "p75": float(np.quantile(v, 0.75)), "p95": float(np.quantile(v, 0.95))}
+
+out["plans"] = [{"opt": o, **plan(**o)} for o in (
+    dict(start=1e6, monthly=0, years=30, mu=0.05, sigma=0.12, inflation=0.02, withdrawAfter=0, withdraw=4000),
+    dict(start=1e5, monthly=3000, years=45, mu=0.055, sigma=0.14, inflation=0.02, withdrawAfter=25, withdraw=5000))]
 Path(__file__).with_name("risk-golden.json").write_text(json.dumps(out, separators=(",", ":")))
-print(out["single"]["0.95"], out["backtest"])
+print(out["backtest"], out["plans"])

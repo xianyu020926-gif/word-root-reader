@@ -36,6 +36,15 @@ export function alignShift(prev, next) {
   return null;
 }
 
+/** 两份 K 线内容是否完全一样。从末尾比起，来了新价时第一步就能分出来 */
+export function sameBars(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = a.length - 1; i >= 0; i--) {
+    if (a[i] !== b[i] && !['t', 'c', 'o', 'h', 'l', 'v'].every((k) => Object.is(a[i][k], b[i][k]))) return false;
+  }
+  return true;
+}
+
 /** 抽查重合部分的收盘价，判断是同一标的的更新，还是换了标的 */
 export function sameSeries(prev, next, shift) {
   const from = Math.max(0, -shift);
@@ -61,13 +70,13 @@ export function extent(values, i0, i1) {
 
 /** 平均 K 线 */
 export function heikin(bars) {
-  let po, pc;
+  let prev = null; // 最近一根有效的，缺失的跳过，不让 NaN 一路传下去
   return bars.map((b) => {
     const c = (b.o + b.h + b.l + b.c) / 4;
-    const o = Number.isFinite(po) ? (po + pc) / 2 : (b.o + b.c) / 2;
-    po = o;
-    pc = c;
-    return { t: b.t, o, c, h: Math.max(b.h, o, c), l: Math.min(b.l, o, c), v: b.v };
+    if (!Number.isFinite(c)) return { ...b, o: NaN, h: NaN, l: NaN, c: NaN };
+    const o = prev ? (prev.o + prev.c) / 2 : (b.o + b.c) / 2;
+    prev = { ...b, o, h: Math.max(b.h, o, c), l: Math.min(b.l, o, c), c };
+    return prev;
   });
 }
 

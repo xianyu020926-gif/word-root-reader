@@ -1002,8 +1002,12 @@ function heatLayout(R, C, flat, text, w, cellH, showValues) {
   let head = { mode: 'flat', h: 20, items: C.map((t, c) => ({ c, lines: [t] })) };
   if (widest > cw - 4) {
     const wrapped = C.map((t) => wrapText(t, cw - 4, 2, measure));
-    if (C.every((t) => /\d/.test(t))) {
-      head.items = thinLabels(centers, sizes, 0, w, 6).map((c) => ({ c, lines: [C[c]] }));
+    // 竖排时数字不能拆开（10 月拆成 1、0），放不下就抽稀
+    const splits = C.some((t) => pieces(t).some((q) => /^\d+$/.test(q) && measure(q) > cw - 2));
+    if (splits || C.every((t) => /\d/.test(t))) {
+      const keep = thinLabels(centers, sizes, 0, w, 6);
+      const at = placeLabels(keep.map((c) => ({ x: centers[c], w: sizes[c] })), 0, w, 0);
+      head.items = keep.map((c, k) => ({ c, x: at?.[k], lines: [C[c]] }));
     } else if (wrapped.every(Boolean)) {
       head = { mode: 'flat', h: 34, items: wrapped.map((lines, c) => ({ c, lines })) };
     } else if (cw >= 12) {
@@ -1028,7 +1032,7 @@ function HeatPlot({ R, C, cells, kind, range, text, w, g, onCell, label }) {
   const xOf = (c) => x0 + c * cw;
   const yOf = (r) => head.h + r * ch;
   const headText = (m, cls) => {
-    const x = g.centers[m.c];
+    const x = m.x ?? g.centers[m.c];
     if (head.mode === 'flat') return m.lines.map((t, k) => html`<text key=${k} class=${cls} x=${x} y=${head.h - 7 - (m.lines.length - 1 - k) * 14} text-anchor="middle">${t}</text>`);
     if (!m.lines) return html`<text class=${cls} transform=${`translate(${x + 4},${head.h - 6}) rotate(-90)`}>${m.text}</text>`;
     return m.lines.map((t, k) => html`<text key=${k} class=${cls} x=${x} y=${head.h - 7 - (m.lines.length - 1 - k) * 13} text-anchor="middle">${t}</text>`);
@@ -1156,7 +1160,7 @@ function TreePlot({ all, change, coloured, range, w, h, fmt, onClick, label }) {
           <g key=${k}>
             <rect x=${t.x} y=${t.y} width=${t.w} height=${t.h} rx=${Math.min(2, t.w / 4, t.h / 4)} style=${`fill:${c.fill}`} />
             ${s && s.lines.map((l, j) => html`<text key=${j} class="ch-tile" x=${cx} y=${top + (j + 0.78) * lead} text-anchor="middle" style=${`fill:${c.ink};font-size:${s.size}px`}>${l}</text>`)}
-            ${s?.sub && html`<text class="ch-tile-sub" x=${cx} y=${top + s.lines.length * lead + s.small} text-anchor="middle" style=${`fill:${c.ink};font-size:${s.small}px`}>${s.sub}</text>`}
+            ${s?.sub && html`<text x=${cx} y=${top + s.lines.length * lead + s.small} text-anchor="middle" style=${`fill:${c.ink};font-size:${s.small}px`}>${s.sub}</text>`}
           </g>`;
       })}
     </g>`;
@@ -1308,7 +1312,7 @@ function ScatterPlot({ list, curve, lineColor, xFmt, yFmt, xLabel, yLabel, onPoi
         return { title: d.label, rows: [{ value: show(y, yFmt), name: yLabel ?? '纵轴' }, { value: show(x, xFmt), name: xLabel ?? '横轴' }], note: [d.group, d.hint].filter(Boolean).join('，') };
       }}
       onPick=${onPoint && ((i) => onPoint(list[i].d, list[i].i))}
-      over=${(i) => html`<circle class="ch-dot ch-dot-on" style=${`fill:${list[i].color}`} cx=${at[i].x} cy=${at[i].y} r=${Math.max(5, at[i].r + 1)} />`}>
+      over=${(i) => html`<circle class="ch-dot" style=${`fill:${list[i].color}`} cx=${at[i].x} cy=${at[i].y} r=${Math.max(5, at[i].r + 1)} />`}>
       <g>
         ${yAxis({ ticks: vertical.ticks, labels: vertical.labels, sy, x0, x1, strong: vertical.lo < 0 ? 0 : null })}
         ${across.ticks.map((t) => html`<line key=${`gx${t}`} class=${t === 0 && across.lo < 0 ? 'ch-base' : 'ch-grid'} x1=${crisp(sx(t))} x2=${crisp(sx(t))} y1=${y0} y2=${y1} />`)}

@@ -5,7 +5,7 @@
 // · mu、cov、rf 必须同一期限（例如都年化）。
 // · 约束互相矛盾或数据无效时返回全 NaN 的权重，原因写在数组的 reason 属性上；用了退路时写在 note 上。
 // · 协方差奇异（资产重复、样本少于资产）时加极小的对角项，取其中一个最优解。
-import { covMatrix, matInv, rng, solve } from './stats.js';
+import { covMatrix, rng, solve } from './stats.js';
 
 const isNum = Number.isFinite;
 const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
@@ -20,13 +20,16 @@ function prepare(ctx, needMu = false) {
   const cov = ctx?.cov, n = Array.isArray(cov) ? cov.length : Array.isArray(ctx?.mu) ? ctx.mu.length : 0;
   const bad = reason => ({ n, error: fail(n, reason) });
   if (!n) return bad('没有可优化的资产');
-  if (!Array.isArray(cov) || cov.some(r => !Array.isArray(r) || r.length !== n || !r.every(isNum))) return bad('协方差矩阵无效，检查历史数据是否足够');
+  if (!Array.isArray(cov) || cov.some((r, i) => !Array.isArray(r) || r.length !== n || !r.every(isNum) || r[i] < 0)) return bad('协方差矩阵无效，检查历史数据是否足够');
   if (needMu && !(Array.isArray(ctx.mu) && ctx.mu.length === n && ctx.mu.every(isNum))) return bad('缺少预期收益');
   const lo = bound(ctx.lo, n, 0), hi = bound(ctx.hi, n, 1);
   if (lo.some((x, i) => x > hi[i])) return bad('有资产的下限高于上限');
   if (sum(lo) > 1 + 1e-9) return bad('各资产下限合计超过 100%');
   if (sum(hi) < 1 - 1e-9) return bad('各资产上限合计不足 100%');
-  return { n, cov, mu: ctx.mu, rf: isNum(ctx.rf) ? ctx.rf : 0, lo, hi };
+  // G 是除以平均方差后的协方差，再加极小的对角项：数值尺度与收益率期限无关，奇异时最优解也唯一
+  const scale = sum(cov.map((r, i) => r[i])) / n || 1;
+  const G = cov.map((r, i) => r.map((v, j) => (v + cov[j][i]) / 2 / scale + (i === j ? 1e-10 : 0)));
+  return { n, cov, G, scale, mu: ctx.mu, rf: isNum(ctx.rf) ? ctx.rf : 0, lo, hi };
 }
 
 /* ───────────── 可行域上的投影 ───────────── */
@@ -67,78 +70,61 @@ function scaleTo(raw, lo, hi) {
   return exact(at(b), lo, hi);
 }
 
-/* ───────────── 二次规划（Goldfarb–Idnani 对偶有效集法） ───────────── */
+/* ───────────── 二次规划（原始有效集法） ───────────── */
 
 /**
- * min ½xᵀGx − aᵀx，约束 row·x = b（eq）或 row·x ≥ b。G 须正定，这里传它的逆。
- * 从无约束最优点出发，每次放入违反最严重的约束，步长受乘子非负限制；有限步内得到精确解。无解返回 null。
+ * min ½wᵀGw − a·w，合计为 1、不越上下限；给 row 时再保持 row·w 不变。start 须已满足这些条件。
+ * 每步只在没碰到边界的资产上解一个线性方程组，沿所得方向走到最近的边界；走不动了再放开最该离开边界的资产。
+ * 全程可行，也不对协方差求逆，所以样本少于资产、资产重复时同样准确。
  */
-function quadprog(Ginv, a, constraints) {
-  const rows = constraints.map(c => ({ ...c, scale: Math.sqrt(dot(c.row, c.row)) || 1 }));
-  let x = mulVec(Ginv, a);
-  const active = [];
-  const limit = 60 * (a.length + 10);
+function boxQp({ n, G, lo, hi }, a, start, row) {
+  const E = row ? [new Array(n).fill(1), row] : [new Array(n).fill(1)];
+  const x = [...start], side = new Array(n).fill(0); // −1 停在下限，1 停在上限，0 可动
+  const slope = () => G.map((r, i) => dot(r, x) - a[i]);
+  // 去掉某资产后等式约束不再独立，说明它的步长必为 0，算出来的只是舍入误差，不能当成碰到边界
+  const pinned = (free, i) => { const rest = free.filter(j => j !== i); return !rest.some(j => !row || Math.abs(row[j] - row[rest[0]]) > 1e-9); };
+  for (let it = 0, stuck = 0; it < 100 * (n + 1); it++) {
+    const free = side.flatMap((s, i) => (s ? [] : [i])), g = slope();
+    const z = solve(
+      [...free.map(i => [...free.map(j => G[i][j]), ...E.map(e => e[i])]), ...E.map(e => [...free.map(i => e[i]), ...E.map(() => 0)])],
+      [...free.map(i => -g[i]), ...E.map(() => 0)],
+    );
+    if (!z.every(isNum)) return null;
 
-  const enter = (p, sign) => {
-    const normal = p.row.map(v => v * sign), target = p.b * sign;
-    let u = 0;
-    for (let guard = 0; guard < limit; guard++) {
-      const GiN = active.map(c => mulVec(Ginv, c.normal));
-      const r = active.length ? solve(active.map(c => GiN.map(g => dot(c.normal, g))), GiN.map(g => dot(g, normal))) : [];
-      if (r.some(v => !isNum(v))) return false;
-      const rest = normal.map((v, i) => { let s = v; for (let k = 0; k < active.length; k++) s -= r[k] * active[k].normal[i]; return s; });
-      const z = mulVec(Ginv, rest), slope = dot(z, normal);
-
-      let t1 = Infinity, drop = -1;
-      active.forEach((c, k) => { if (!c.eq && r[k] > 1e-14) { const t = c.u / r[k]; if (t < t1) { t1 = t; drop = k; } } });
-      const gap = target - dot(normal, x);
-      // slope 为 0：新约束与现有有效约束线性相关，原变量动不了，只能换出约束
-      const t2 = slope > 1e-14 * dot(mulVec(Ginv, normal), normal) ? gap / slope : Infinity;
-      if (t2 === Infinity && Math.abs(gap) <= 1e-10 * p.scale) return true;
-      const t = Math.min(t1, t2);
-      if (t === Infinity) return false;
-      if (t2 !== Infinity) x = x.map((v, i) => v + t * z[i]);
-      active.forEach((c, k) => { c.u -= t * r[k]; });
-      u += t;
-      if (t === t2) { active.push({ id: p, normal, eq: p.eq, u }); return true; }
-      active.splice(drop, 1);
+    const noise = 1e-12 * Math.max(...free.map((_, k) => Math.abs(z[k])));
+    let t = 1, hit = -1;
+    free.forEach((i, k) => {
+      if (Math.abs(z[k]) <= noise || pinned(free, i)) return;
+      const reach = Math.max(0, ((z[k] < 0 ? lo[i] : hi[i]) - x[i]) / z[k]);
+      if (reach < t) { t = reach; hit = k; }
+    });
+    free.forEach((i, k) => { x[i] += t * z[k]; });
+    if (hit >= 0) {
+      const i = free[hit];
+      side[i] = z[hit] < 0 ? -1 : 1;
+      x[i] = side[i] < 0 ? lo[i] : hi[i];
+      stuck = t > 0 ? 0 : stuck + 1;
+      continue;
     }
-    return false;
-  };
 
-  for (const p of rows.filter(c => c.eq)) if (!enter(p, dot(p.row, x) > p.b ? -1 : 1)) return null;
-  const rest = rows.filter(c => !c.eq);
-  for (let it = 0; it < limit; it++) {
-    let worst = null, by = 1e-11;
-    for (const p of rest) { const v = (p.b - dot(p.row, x)) / p.scale; if (v > by && !active.some(c => c.id === p)) { by = v; worst = p; } }
-    if (!worst) return x;
-    if (!enter(worst, 1)) return null;
+    // 当前边界组合下已最优。连续原地换边界时改按编号最小的放开，避免循环
+    const now = slope(), eta = z.slice(free.length);
+    let best = 1e-10 * Math.max(1, ...now.map(Math.abs)), pick = -1;
+    for (let i = 0; i < n; i++) {
+      const gain = side[i] * (now[i] + E.reduce((s, e, k) => s + eta[k] * e[i], 0));
+      if (gain > best) { best = gain; pick = i; if (stuck > n) break; }
+    }
+    if (pick < 0) return x;
+    side[pick] = 0;
   }
   return x;
 }
 
-/** 归一化后的 Σ 的逆；scale 是平均方差。接近奇异时才加大对角项，正常情况下不影响精度。 */
-function invertible(cov) {
-  const n = cov.length, scale = sum(cov.map((r, i) => r[i])) / n || 1;
-  for (const [ridge, limit] of [[1e-13, 1e6], [1e-8, 1e10], [1e-6, Infinity]]) {
-    const inv = matInv(cov.map((r, i) => r.map((v, j) => (v + cov[j][i]) / 2 / scale + (i === j ? ridge : 0))));
-    if (inv.every((r, i) => r[i] > 0 && r.every(v => Math.abs(v) < limit))) return { inv, scale };
-  }
-  return { inv: null, scale };
-}
-
-const unit = (n, i, v = 1) => Array.from({ length: n }, (_, k) => (k === i ? v : 0));
-const boxRows = ({ n, lo, hi }) => [
-  ...lo.map((b, i) => ({ row: unit(n, i), b })), ...hi.map((b, i) => ({ row: unit(n, i, -1), b: -b })),
-].filter(c => isNum(c.b));
-
-/** min ½wᵀΣw − linear·w，合计为 1，可附加等式约束。 */
-function boxQp(p, linear, extra = []) {
-  const { inv, scale } = invertible(p.cov);
-  if (!inv) return null;
-  const x = quadprog(inv, linear.map(v => v / scale), [{ row: new Array(p.n).fill(1), b: 1, eq: true }, ...extra, ...boxRows(p)]);
-  return x && x.every(isNum) ? exact(x, p.lo, p.hi) : null;
-}
+const unit = (n, i) => Array.from({ length: n }, (_, k) => (k === i ? 1 : 0));
+const zeros = n => new Array(n).fill(0);
+/** 离等权最近的可行点，作为求解起点。 */
+const centre = p => project(new Array(p.n).fill(1 / p.n), p.lo, p.hi);
+const done = (p, w) => (w ? exact(w, p.lo, p.hi) : fail(p.n, '求解失败'));
 
 /* ───────────── 目标函数 ───────────── */
 
@@ -152,7 +138,7 @@ export function evaluate(w, { mu, cov, rf = 0 } = {}) {
 export function minVar(ctx) {
   const p = prepare(ctx);
   if (p.error) return p.error;
-  return boxQp(p, new Array(p.n).fill(0)) ?? fail(p.n, '求解失败');
+  return done(p, boxQp(p, zeros(p.n), centre(p)));
 }
 
 /** 目标收益下的最小方差（预期收益恰为 ret）；ret 超出可行范围时返回 NaN 权重。 */
@@ -165,9 +151,11 @@ export function target(ctx, ret) {
   if (hiRet - loRet <= tol) return minVar(ctx);
   if (ret >= hiRet - tol) return top;
   if (ret <= loRet + tol) return bottom;
-  // 减去均值再缩放，让这条约束与"合计为 1"尽量正交
-  const mid = sum(p.mu) / p.n, size = Math.max(...p.mu.map(m => Math.abs(m - mid)));
-  return boxQp(p, new Array(p.n).fill(0), [{ row: p.mu.map(m => (m - mid) / size), b: (ret - mid) / size, eq: true }]) ?? fail(p.n, '求解失败');
+  // 起点取"居中组合"与极端组合的混合，使收益恰为 ret
+  const mid = centre(p), now = dot(mid, p.mu), end = ret >= now ? top : bottom, far = dot(end, p.mu), t = far === now ? 0 : (ret - now) / (far - now);
+  // 减去均值再缩放，让收益约束与"合计为 1"尽量正交
+  const avg = sum(p.mu) / p.n, size = Math.max(...p.mu.map(m => Math.abs(m - avg)));
+  return done(p, boxQp(p, zeros(p.n), mid.map((x, i) => x + t * (end[i] - x)), p.mu.map(m => (m - avg) / size)));
 }
 
 /** 只看预期收益的极端组合：从下限出发，按收益高低依次加满。收益相同的资产取其中方差最小的配法。 */
@@ -179,22 +167,30 @@ function extremeRet(p, dir) {
   const tied = p.mu.map(m => m === last);
   if (tied.filter(Boolean).length < 2) return exact(w, p.lo, p.hi);
   const lo = p.lo.map((x, i) => (tied[i] ? x : w[i])), hi = p.hi.map((x, i) => (tied[i] ? x : w[i]));
-  return boxQp({ ...p, lo, hi }, new Array(p.n).fill(0)) ?? exact(w, p.lo, p.hi);
+  return exact(boxQp({ ...p, lo, hi }, zeros(p.n), w) ?? w, p.lo, p.hi);
 }
 
-/** max sᵀw / √(wᵀΣw)。令 y = w/κ 化成二次规划：min yᵀΣy，sᵀy = 1，上下限变成齐次约束。没有正的分子时返回 null。 */
+/**
+ * max s·w / √(wᵀGw)。最优解一定是 min ½wᵀGw − k·s·w 在某个 k 下的解，且满足 wᵀGw = k·s·w。
+ * 两边之差随 k 分段线性，只由正变负一次，夹住之后用割线法（Illinois）求根。没有正的分子时返回 null。
+ */
 function maxRatio(p, s) {
-  const size = Math.max(...s.map(Math.abs));
-  if (!(size > 0) || dot(extremeRet({ ...p, mu: s }, 1), s) <= 1e-12 * size) return null;
-  const { inv } = invertible(p.cov);
-  if (!inv) return null;
-  const n = p.n, rows = [{ row: s.map(v => v / size), b: 1, eq: true }];
-  for (let i = 0; i < n; i++) {
-    if (isNum(p.lo[i])) rows.push({ row: unit(n, i).map(v => v - p.lo[i]), b: 0 });
-    if (isNum(p.hi[i])) rows.push({ row: unit(n, i).map(v => p.hi[i] - v), b: 0 });
+  const size = Math.max(...s.map(Math.abs)), u = s.map(v => v / size);
+  if (!(size > 0) || dot(extremeRet({ ...p, mu: s }, 1), u) <= 1e-12) return null;
+  let w = centre(p), risk = 0;
+  const gap = k => {
+    w = boxQp(p, u.map(v => v * k), w) ?? zeros(p.n).fill(NaN);
+    risk = variance(w, p.G);
+    return risk - k * dot(u, w);
+  };
+  let a = 0, fa = gap(0), b = 1, fb = gap(1);
+  for (let i = 0; i < 60 && fb > 0; i++) { a = b; fa = fb; b *= 8; fb = gap(b); }
+  for (let i = 0, kept = 0, f = fb; i < 100 && Math.abs(f) > 1e-14 * risk && b - a > 1e-14 * b; i++) {
+    const cut = a + (b - a) * fa / (fa - fb), k = cut > a && cut < b ? cut : (a + b) / 2;
+    f = gap(k);
+    if (f > 0) { a = k; fa = f; if (kept === 1) fb /= 2; kept = 1; } else { b = k; fb = f; if (kept === -1) fa /= 2; kept = -1; }
   }
-  const y = quadprog(inv, new Array(n).fill(0), rows), total = y ? sum(y) : 0;
-  return total > 0 ? exact(y.map(v => v / total), p.lo, p.hi) : null;
+  return done(p, w.every(isNum) ? w : null);
 }
 
 /** 最大夏普。没有任何组合能跑赢 rf 时无解，退回最小方差并在 note 里说明。 */
@@ -216,7 +212,7 @@ export function maxDiv(ctx) {
 export function maxKelly(ctx) {
   const p = prepare(ctx, true);
   if (p.error) return p.error;
-  return boxQp(p, p.mu) ?? fail(p.n, '求解失败');
+  return done(p, boxQp(p, p.mu.map(m => m / p.scale), centre(p)));
 }
 
 /* ───────────── 不依赖预期收益的配置 ───────────── */

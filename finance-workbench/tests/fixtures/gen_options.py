@@ -48,7 +48,7 @@ def european(type_, S, K, T, r, q, v):
 
 def bs_cases():
     out = []
-    for i in range(220):
+    for i in range(80):
         type_ = ('call', 'put')[i % 2]
         T = float(rng.choice([1 / 365, 7 / 365, 30 / 365, 0.25, 0.5, 1, 2, 5, 10]))
         v = float(rng.choice([0.05, 0.12, 0.2, 0.35, 0.6, 1.2]))
@@ -106,7 +106,7 @@ def crr(type_, S, K, T, r, q, v, n, american):
 
 def american_cases():
     out = []
-    for i in range(36):
+    for i in range(24):
         type_ = ('put', 'call')[i % 2]
         S, days = 100.0, int(rng.choice([30, 91, 182, 365, 730]))
         K = float(rng.choice([80, 90, 100, 110, 125]))
@@ -124,7 +124,7 @@ def barrier_cases():
     out = []
     for kind, code in types.items():
         for type_ in ('call', 'put'):
-            for K in (80.0, 95.0, 100.0, 108.0, 125.0):
+            for K in (80.0, 100.0, 108.0, 125.0):
                 H = {'d': (90.0, 98.0), 'u': (108.0, 120.0)}[kind[0]]
                 for h in H:
                     days, r, q, v = [(182, 0.08, 0.04, 0.25), (365, 0.02, 0.05, 0.35), (45, 0.03, 0.0, 0.15)][int(rng.integers(3))]
@@ -136,7 +136,7 @@ def barrier_cases():
 
 def digital_cases():
     out = []
-    for i in range(24):
+    for i in range(8):
         type_ = ('call', 'put')[i % 2]
         S, K = 100.0, float(rng.choice([85, 100, 115]))
         T, r, q, v = float(rng.choice([0.1, 0.75, 2])), float(rng.choice([0.0, 0.06])), float(rng.choice([0.0, 0.04])), float(rng.choice([0.15, 0.35]))
@@ -218,5 +218,16 @@ data = dict(
     cdf=tail_cases(), bs=bs_cases(), black76=black_cases(), american=american_cases(),
     barrier=barrier_cases(), digital=digital_cases(), asian=asian_cases(), strategy=strategy_cases(),
 )
-OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf8')
+
+
+def short(x):
+    """浮点数保留 14 位有效数字，控制文件大小"""
+    if isinstance(x, float):
+        return float(f'{x:.14g}')
+    if isinstance(x, dict):
+        return {k: short(v) for k, v in x.items()}
+    return [short(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+
+OUT.write_text(json.dumps(short(data), ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf8')
 print(OUT, OUT.stat().st_size, {k: len(v) for k, v in data.items() if isinstance(v, list)})

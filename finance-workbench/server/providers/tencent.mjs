@@ -1,4 +1,5 @@
 // 腾讯行情：A 股、港股、美股报价和中文搜索，中国大陆网络可用。返回的是 GBK 编码的脚本文本。
+import { currencyOf } from '../symbols.mjs';
 import { num } from '../upstream.mjs';
 
 const INDEX = { '^HSI': 'hkHSI', '^GSPC': 'usINX', '^IXIC': 'usIXIC', '^DJI': 'usDJI' };
@@ -34,11 +35,10 @@ export const tencent = {
       const s = owner.get(id);
       const f = body.split('~');
       if (!s || !(num(f[3]) > 0)) return [];
-      const us = id.startsWith('us');
       return [{
         symbol: s.symbol, name: f[1], price: num(f[3]), prevClose: num(f[4]), open: num(f[5]), high: num(f[33]), low: num(f[34]),
-        volume: num(f[6]) * (s.kind === 'cn' ? 100 : 1), currency: us ? 'USD' : id.startsWith('hk') ? 'HKD' : 'CNY',
-        time: parseTime(f[30], us ? 'America/New_York' : 'Asia/Shanghai'),
+        volume: num(f[6]) * (s.kind === 'cn' ? 100 : 1), currency: currencyOf(s),
+        time: parseTime(f[30], id.startsWith('us') ? 'America/New_York' : 'Asia/Shanghai'),
       }];
     });
   },

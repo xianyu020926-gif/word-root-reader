@@ -16,6 +16,7 @@ test('涨幅、年初至今、52 周位置与量比', () => {
   assert.equal(m.low52, 99);
   assert.ok(Math.abs(m.pos52 - 30 / 31) < 1e-12);
   assert.equal(m.volRatio, 3);
+  assert.equal(rowMetrics(bars, 0.5).volRatio, 6);
   assert.equal(m.spark.length, 30);
 });
 test('数据不足时给出 NaN 而不是报错', () => {

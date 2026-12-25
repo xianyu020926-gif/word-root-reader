@@ -1,7 +1,7 @@
 // K 线图引擎：数据与布局、主画布和十字光标画布的绘制、画线的增删改。手势在 kline-input.js。
 import { INDICATORS } from '../lib/indicators.js';
 import {
-  Viewport, PriceScale, fmt, clamp, cleanBars, alignShift, sameSeries, floorIndex, extent, heikin, guessDp, valueFormat, bigNumber, decimals,
+  Viewport, PriceScale, fmt, clamp, cleanBars, alignShift, sameBars, sameSeries, floorIndex, extent, heikin, guessDp, valueFormat, bigNumber, decimals,
   priceTicks, percentTicks, spreadLabels, isIntraday, intervalName, barStep, barText, timeToIndex, indexToTime,
   timeWeights, pickTicks, tickText, spanText,
 } from './kline-scale.js';
@@ -130,7 +130,7 @@ export class KLineChart {
       this.#applyCount();
       dirty = MAIN;
     }
-    if (o.type !== prev.type || o.bars !== prev.bars) this.shown = null;
+    if (o.type !== prev.type) this.shown = null;
     if (o.tool !== prev.tool) {
       this.pending = null;
       if (o.tool) this.selected = null;
@@ -148,7 +148,8 @@ export class KLineChart {
   #setBars(o, prev) {
     const bars = cleanBars(o.bars);
     const sig = signature(bars);
-    if (bars === this.bars && sig === this.sig && o.interval === prev.interval) return 0;
+    // 页面每秒重渲染一次，行情没动就什么也不用做；签名用来识别原地修改过的末根
+    if (o.interval === prev.interval && sig === this.sig && sameBars(bars, this.bars)) return 0;
     const old = this.bars;
     const shift = o.interval === prev.interval ? alignShift(old, bars) : null;
     this.bars = bars;
@@ -314,7 +315,8 @@ export class KLineChart {
       const n = subs.filter((p) => p.key === id).length;
       subs.push({ id: n ? `${id}#${n}` : id, key: id, spec });
     };
-    const wanted = o.panes ?? EMPTY;
+    // 没有数据时不留空面板；没有成交量的品种不出成交量面板
+    const wanted = this.bars.length ? (o.panes ?? EMPTY).filter((p) => (isVolume(p.key) ? this.hasVolume : registry.has(p.key))) : EMPTY;
     if (o.volume && !o.compact && this.hasVolume && !wanted.some((p) => isVolume(p.key))) add('vol', {});
     wanted.forEach((p) => add(isVolume(p.key) ? 'vol' : p.key, p));
 
@@ -470,15 +472,17 @@ export class KLineChart {
       const v = c.values.findLast?.((x) => Number.isFinite(x));
       if (Number.isFinite(v) && inside(s.y(v))) pane.tags.push({ y: s.y(v), text: pane.show(v), bg: theme.get(c.color) });
     }
-    (o.lines ?? EMPTY).forEach((l, k) => {
-      const id = l.id ?? k;
-      if (!Number.isFinite(l.price) || (s.log && l.price <= 0) || this.dragLine?.id === id) return;
+    const lines = (o.lines ?? EMPTY).map((l, k) => ({ l, id: l.id ?? k }))
+      .filter(({ l, id }) => Number.isFinite(l.price) && !(s.log && l.price <= 0) && this.dragLine?.id !== id)
+      .sort((a, b) => b.l.price - a.l.price); // 贴在同一边的也按价格高低排
+    for (const { l, id } of lines) {
       const y = s.y(l.price);
       // 越界的价格线贴边显示，加箭头指出方向
       const off = y < pane.top + pane.head ? '↑' : y > pane.bottom ? '↓' : '';
       pane.tags.push({ y: clamp(y, pane.top + pane.head + 10, pane.bottom - 10), text: pane.show(l.price), bg: theme.get(toneOf(l.tone)), line: l, id, lineY: off ? null : y, off });
-    });
-    const ys = spreadLabels(pane.tags.map((t) => t.y), TAG + 1, pane.top + TAG / 2, pane.bottom - TAG / 2 - 1);
+    }
+    const top = pane.top + (lines.length ? pane.head : 0); // 名称牌不压到图例上
+    const ys = spreadLabels(pane.tags.map((t) => t.y), TAG + 1, top + TAG / 2, pane.bottom - TAG / 2 - 1);
     pane.tags.forEach((t, i) => {
       t.at = ys[i];
       if (!t.line) return;
@@ -673,6 +677,7 @@ export class KLineChart {
       const w = pen.textWidth(t.text, 12, style.weight);
       const x = clamp(t.x - w / 2, 2, f.plotW - w);
       if (x < edge) continue;
+      t.box = [x, x + w];
       pen.text(t.text, x, y, style);
       edge = x + w + 10;
     }
@@ -884,6 +889,7 @@ export class KLineChart {
     if (at.pane) {
       pen.hline(0, f.plotW, at.y, line, { dash });
       const y = clamp(at.y, TAG / 2, f.plotH - TAG / 2);
+      for (const t of at.pane.ticks) if (Math.abs(t.y - y) < TAG / 2 + 7) pen.rect(f.plotW + 1, t.y - 8, f.w - f.plotW - 1, 16, theme.get('bg')); // 被压住一半的刻度整个盖掉
       pen.tag(at.pane.show(at.pane.scale.p(at.y)), f.plotW + 1, y, { w: f.w - f.plotW - 1, h: TAG, bg: solid, pad: 5, r: 0 });
     }
     if ((o.type === 'line' || o.type === 'area') && at.i < bars.length) {
@@ -898,7 +904,9 @@ export class KLineChart {
     }
     const label = barText(indexToTime(bars, at.i, this.step), o.interval);
     const w = pen.textWidth(label, 12, 500) + 14;
-    pen.tag(label, clamp(at.x - w / 2, 0, f.plotW - w), f.plotH + f.axisH / 2, { w, h: Math.min(20, f.axisH), bg: solid, pad: 7 });
+    const lx = clamp(at.x - w / 2, 0, f.plotW - w);
+    for (const t of f.ticks) if (t.box && t.box[0] < lx + w + 4 && t.box[1] > lx - 4) pen.rect(t.box[0] - 1, f.plotH + 1, t.box[1] - t.box[0] + 2, f.axisH - 1, theme.get('bg'));
+    pen.tag(label, lx, f.plotH + f.axisH / 2, { w, h: Math.min(20, f.axisH), bg: solid, pad: 7 });
   }
 
   #paintLegends(pen, f, i) {

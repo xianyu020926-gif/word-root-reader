@@ -29,3 +29,16 @@ export function parseSymbol(input) {
   if (!SHAPE.test(s)) throw new HttpError(400, '代码写法不对，例如 600519、0700.HK、AAPL、USDCNY=X');
   return { symbol: s, kind: KINDS.find(([, re]) => re.test(s))[0], code: s.replace(/\.[A-Z]+$/, '') };
 }
+
+const INDEX_CURRENCY = {
+  '^GSPC': 'USD', '^IXIC': 'USD', '^NDX': 'USD', '^DJI': 'USD', '^HSI': 'HKD', '^HSCE': 'HKD', '^N225': 'JPY', '^KS11': 'KRW', '^TWII': 'TWD',
+  '^FTSE': 'GBP', '^GDAXI': 'EUR', '^FCHI': 'EUR',
+};
+/** 计价货币；判断不了的返回 undefined */
+export function currencyOf({ symbol, kind, code }) {
+  if (kind === 'us' || kind === 'crypto') return 'USD';
+  if (kind === 'fx') return symbol.slice(3, 6);
+  if (kind === 'hk') return /^8\d{4}$/.test(code) ? 'CNY' : 'HKD'; // 8 开头五位数是人民币柜台
+  if (kind === 'cn') return /^900\d+\.SS/.test(symbol) ? 'USD' : /^200\d+\.SZ/.test(symbol) ? 'HKD' : 'CNY'; // B 股
+  return INDEX_CURRENCY[symbol];
+}

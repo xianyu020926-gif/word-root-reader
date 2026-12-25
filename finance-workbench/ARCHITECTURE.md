@@ -316,7 +316,11 @@ parse(text)→{header,rows} stringify(rows,cols) parseBars(text)→{bars,format,
 lib/events.js     eventsBetween(from, to, {user=[], symbols=[], recurring=[], loans=[]}) → [{id,date,time?,title,kind,symbol?,note?,source:'rule'|'user'|'bill'}]  // 按日期升序
 lib/glossary.js   TERMS → [{id,zh,en,ja,kana,abbr,cat,def,formula?,example?}]   CATEGORIES
 core/paper.js     startPaper(notify)  usePaper() → {account, positions, orders, equity,…}  paper.place(order) paper.cancel(id)
-core/alerts.js    evaluate(alert)→{value,hit}  describe(alert)→string  INDICATOR_ALERTS
+core/alerts.js    evaluate(alert)→{value,hit}  describe(alert)→string  alertValue(alert,v)  alertGap(alert,v)→{gap,text}  INDICATOR_ALERTS
+core/curve.js     priceAt(symbol,date)  portfolioCurve(id='all',base)→[{date,value,flow,invested,…}]  useCurve(id,base)      // 组合逐日净值，带缓存
+core/worth.js     worth(base)→{assets,liabilities,net,byKind,accounts,invested}  worthSeries(months,base)  useWorth()  useWorthSeries(months)   // 总览与净资产必须都用它
+core/fees.js      estimateFees(inst,side,qty,price)→{fee,tax}  feePreset(key)  FEE_PRESETS      // 录入交易、模拟盘、回测的默认费率
+market.elapsed(symbol)  当天日线走完的比例，算量比要除以它；一年按 365 根日线（模拟市场每天交易），"52 周"一律按最近 365 天
 ```
 
 **新增文件**：页面专属的纯逻辑放 `js/lib/<页面id>*.js`，测试放 `tests/<页面id>*.test.mjs`；页面太长时把子组件放 `js/pages/<页面id>/*.js`。单个文件控制在 600 行左右以内。样式只写在分给你的 `css/p-*.css`，类名带页面前缀（如 `.ch-…`）。

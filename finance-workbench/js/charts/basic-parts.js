@@ -76,16 +76,14 @@ export function Legend({ items }) {
 }
 
 /** 色阶图例：几个色块加两端数值 */
-export function ScaleLegend({ fills, lo, mid, hi, label }) {
+export function ScaleLegend({ fills, lo, hi }) {
   return html`
     <div class="ch-scale">
-      ${label && html`<span class="ch-scale-name">${label}</span>`}
-      <span class="ch-num">${lo}</span>
+      <span>${lo}</span>
       <span class="ch-scale-steps" aria-hidden="true">
         ${fills.map((f, i) => html`<i key=${i} style=${`background:${f}`}></i>`)}
       </span>
-      <span class="ch-num">${hi}</span>
-      ${mid && html`<span class="ch-scale-name">${mid}</span>`}
+      <span>${hi}</span>
     </div>`;
 }
 

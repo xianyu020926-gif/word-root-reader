@@ -5,7 +5,7 @@ const HOST = 'https://query1.finance.yahoo.com';
 const INTERVAL = { '1w': '1wk' };
 // 部分市场按最小货币单位报价，换回标准单位
 const MINOR = { GBp: ['GBP', 100], GBX: ['GBP', 100], ZAc: ['ZAR', 100], ILA: ['ILS', 100] };
-const TYPE = { EQUITY: 'stock', ETF: 'etf', MUTUALFUND: 'etf', INDEX: 'index', CURRENCY: 'fx', FUTURE: 'commodity', CRYPTOCURRENCY: 'crypto' };
+const TYPE = { EQUITY: 'stock', ETF: 'etf', MUTUALFUND: 'custom', INDEX: 'index', CURRENCY: 'fx', FUTURE: 'commodity', CRYPTOCURRENCY: 'crypto' };
 
 // 日线时间戳是当地开盘时刻或零点。接口只给当前的时差，夏令时切换会差 1 小时，所以多加 1 小时再取日期
 const localDay = (sec, offset) => Math.floor((sec + offset + 3600) / 86400) * DAY;

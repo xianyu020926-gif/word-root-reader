@@ -4,7 +4,8 @@ import json
 import numpy as np
 from pathlib import Path
 from scipy.cluster.hierarchy import linkage
-from scipy.optimize import minimize
+from scipy.optimize import linprog, minimize
+from scipy.spatial.distance import pdist
 
 rs = np.random.default_rng(5)
 rnd = lambda x, k=10: np.round(np.asarray(x, float), k).tolist()
@@ -16,13 +17,15 @@ def slsqp(f, n, lo, hi, cons=(), jac=None):
         x0 = np.full(n, 1 / n) if k == 0 else rs.dirichlet(np.ones(n))
         x0 = np.clip(x0, lo, hi)
         r = minimize(f, x0, jac=jac, bounds=list(zip(lo, hi)), constraints=[{"type": "eq", "fun": lambda w: w.sum() - 1}, *cons], options={"ftol": 1e-15, "maxiter": 2000})
-        if abs(r.x.sum() - 1) < 1e-7 and (best is None or r.fun < best.fun): best = r
+        ok = abs(r.x.sum() - 1) < 1e-7 and all(abs(c["fun"](r.x)) < 1e-7 for c in cons)
+        if ok and (best is None or r.fun < best.fun): best = r
+    assert best is not None, "SLSQP 没有找到可行解"
     return best.x
 
 
 def hrp(cov):
     sd = np.sqrt(np.diag(cov)); corr = cov / np.outer(sd, sd); D = np.sqrt(np.clip((1 - corr) / 2, 0, None))
-    Z, n = linkage(D, "single"), len(cov)
+    Z, n = linkage(pdist(D), "single"), len(cov)
     def leaves(i): return [i] if i < n else leaves(int(Z[i - n, 0])) + leaves(int(Z[i - n, 1]))
     order, w = leaves(2 * n - 2), np.ones(n)
     def cvar(ix):
@@ -46,13 +49,15 @@ for n, box in ((3, None), (5, None), (8, None), (6, (0.05, 0.35)), (7, (-0.2, 0.
     ms = slsqp(lambda w: -(w @ mu - rf) / np.sqrt(w @ cov @ w), n, lo, hi)
     md = slsqp(lambda w: -(w @ np.sqrt(np.diag(cov))) / np.sqrt(w @ cov @ w), n, lo, hi)
     mk = slsqp(lambda w: -(w @ mu - w @ cov @ w / 2) * 10, n, lo, hi)
-    r0, r1 = mv @ mu, ms @ mu
-    goals = [round(float(r0 + (r1 - r0) * k), 6) for k in (0.5, 1.2)] + [round(float(r0 - 0.005), 6)]
+    # 可行收益范围由线性规划给出，目标只取范围内的值
+    ends = [linprog(d * mu, A_eq=[np.ones(n)], b_eq=[1], bounds=list(zip(lo, hi))).x @ mu for d in (1, -1)]
+    r0 = mv @ mu
+    goals = [round(float(g), 6) for g in (r0 + (ends[1] - r0) * 0.35, r0 + (ends[1] - r0) * 0.8, ends[0] + (r0 - ends[0]) * 0.6)]
     tg = []
     for g in goals:
         x = slsqp(var, n, lo, hi, [{"type": "eq", "fun": lambda w, g=g: (w @ mu - g) * 10}])
         tg.append({"ret": g, "var": float(x @ cov @ x), "w": rnd(x)})
-    c = {"mu": mu.tolist(), "cov": cov.tolist(), "rf": rf, "lo": lo.tolist(), "hi": hi.tolist(), "minVar": rnd(mv), "maxSharpe": rnd(ms), "maxDiv": rnd(md), "maxKelly": rnd(mk), "target": tg}
+    c = {"mu": mu.tolist(), "cov": cov.tolist(), "rf": rf, "lo": lo.tolist(), "hi": hi.tolist(), "minVar": rnd(mv), "maxSharpe": rnd(ms), "maxDiv": rnd(md), "maxKelly": rnd(mk), "target": tg, "range": rnd(ends)}
     if box is None:
         def rp(w):
             rc = w * (cov @ w); return ((rc / rc.sum() - 1 / n) ** 2).sum() * 1e4

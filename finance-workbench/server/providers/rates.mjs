@@ -3,30 +3,36 @@ import { DAY, each, isoDay, num, rangeStart, SourceError } from '../upstream.mjs
 
 const HOST = 'https://api.frankfurter.dev/v1';
 const ECB = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
-const split = ({ code, symbol }) => [symbol.slice(0, 3), symbol.slice(3, 6), code];
+const YEAR = 360 * DAY;
+const split = ({ symbol }) => [symbol.slice(0, 3), symbol.slice(3, 6)];
+const pairName = s => split(s).join('/');
 
-/** → [{t, c}]，按日期升序 */
-async function series(get, s, from) {
+/** → [{t, c}]，按日期升序。跨度大的查询可能只返回周数据，所以按年分段取，最多 10 段 */
+async function series(get, s, from, now) {
   const [base, quote] = split(s);
-  const body = await get(`${HOST}/${isoDay(from)}..?${new URLSearchParams({ base, symbols: quote })}`);
-  const rows = Object.entries(body?.rates ?? {}).map(([date, r]) => ({ t: Date.parse(`${date}T00:00:00Z`), c: num(r[quote]) })).filter(r => r.c > 0);
-  if (!rows.length) throw new SourceError('empty', '没有这个货币对');
-  return rows.sort((a, b) => a.t - b.t);
+  const starts = [];
+  for (let end = now; end > from && starts.length < 10; end -= YEAR) starts.push([Math.max(from, end - YEAR), end]);
+  // 任何一段失败都整体报错，不返回中间缺一块的数据；没有数据的早期年份除外
+  const parts = await Promise.all(starts.map(([a, b]) => get(`${HOST}/${isoDay(a)}..${isoDay(b)}?${new URLSearchParams({ base, symbols: quote })}`)
+    .catch(e => { if (e.code !== 'empty') throw e; })));
+  const rows = new Map(parts.flatMap(p => Object.entries(p?.rates ?? {})).map(([date, r]) => [Date.parse(`${date}T00:00:00Z`), num(r[quote])]));
+  const out = [...rows].filter(([, c]) => c > 0).map(([t, c]) => ({ t, c })).sort((a, b) => a.t - b.t);
+  if (!out.length) throw new SourceError('empty', '没有这个货币对');
+  return out;
 }
-const pairName = s => split(s).slice(0, 2).join('/');
 
 export const frankfurter = {
   name: '欧洲央行参考汇率',
 
   quotes: (list, { get, now }) => each(list, async s => {
-    const rows = await series(get, s, now() - 12 * DAY);
+    const rows = await series(get, s, now() - 12 * DAY, now());
     const { t, c } = rows.at(-1);
     return { symbol: s.symbol, name: pairName(s), price: c, prevClose: rows.at(-2)?.c ?? c, open: c, high: c, low: c, volume: 0, currency: split(s)[1], time: t + 15 * 3600000 };
   }),
 
   async bars(s, { interval, range }, { get, now }) {
     if (interval !== '1d') throw new SourceError('empty', '只有日线');
-    const rows = await series(get, s, Math.max(Date.UTC(1999, 0, 4), rangeStart(range, now())));
+    const rows = await series(get, s, Math.max(Date.UTC(1999, 0, 4), rangeStart(range, now())), now());
     return { name: pairName(s), currency: split(s)[1], adjust: '每日参考价，不是成交价', bars: rows.map(({ t, c }) => ({ t, o: c, h: c, l: c, c, v: 0 })) };
   },
 

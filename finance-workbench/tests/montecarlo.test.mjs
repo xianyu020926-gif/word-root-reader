@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as M from '../js/lib/montecarlo.js';
 import { corr, mean, normInv, quantile, std } from '../js/lib/stats.js';
 
+const { plans } = JSON.parse(readFileSync(new URL('./fixtures/risk-golden.json', import.meta.url)));
 const near = (a, b, tol = 1e-9, msg = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${msg} ${a} ≠ ${b}`);
 
 test('GBM：可复现，均值、波动、分位数符合对数正态', () => {
@@ -71,9 +73,15 @@ test('计划：耗尽时间、成功率、随机时的均值', () => {
   const s = M.planSim({ start: 100000, monthly: 1000, years: 20, mu: 0.06, sigma: 0.15, n: 20000, seed: 4, goal: 500000, inflation: 0.02 }), g = 1.06 ** (1 / 12);
   near(s.final.mean, 100000 * 1.06 ** 20 + 1000 * (g ** 240 - 1) / (g - 1), 0.02);
   assert.ok(s.goalRate > 0.1 && s.goalRate < 0.6 && s.successRate === 1 && Number.isNaN(s.ruinAge));
-  const w = M.planSim({ start: 1e6, years: 30, mu: 0.05, sigma: 0.12, inflation: 0.02, withdrawAfter: 0, withdraw: 4000, n: 4000, seed: 4 });
-  assert.ok(w.successRate > 0.5 && w.successRate < 0.95); near(w.ruinRate.at(-1), 1 - w.successRate, 1e-12);
-  w.ruinRate.forEach((p, i) => i && assert.ok(p >= w.ruinRate[i - 1]));
+  // 与 numpy 的 20 万条独立模拟比较；这里 2 万条，成功率的标准误约 0.0035
+  for (const p of plans) {
+    const w = M.planSim({ ...p.opt, n: 20000, seed: 4 });
+    assert.ok(Math.abs(w.successRate - p.successRate) < 0.015, `成功率 ${w.successRate} / ${p.successRate}`);
+    assert.ok(Math.abs(w.ruinAge - p.ruinAge) < 0.35, `耗尽时间 ${w.ruinAge} / ${p.ruinAge}`);
+    near(w.final.p75 / p.p75, 1, 0.05, 'p75'); near(w.final.p95 / p.p95, 1, 0.05, 'p95');
+    near(w.ruinRate.at(-1), 1 - w.successRate, 1e-12);
+    w.ruinRate.forEach((x, i) => i && assert.ok(x >= w.ruinRate[i - 1]));
+  }
   assert.deepEqual(M.planSim({ start: 1e6, years: 30, n: 50, seed: 4 }), M.planSim({ start: 1e6, years: 30, n: 50, seed: 4 }));
 });
 

@@ -1,13 +1,14 @@
 // 东方财富：A 股、港股、美股和主要指数，中国大陆网络可用。
+import { currencyOf } from '../symbols.mjs';
 import { isDaily, isoDay, num, rangeStart, SourceError } from '../upstream.mjs';
 
 const QUOTE = 'https://push2.eastmoney.com/api/qt/ulist.np/get';
 const KLINE = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
 const PERIOD = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '60m': 60, '1d': 101, '1w': 102, '1mo': 103 };
-// 指数在东方财富的编号和计价货币
+// 指数在东方财富的编号
 const INDEX = {
-  '^GSPC': ['100.SPX', 'USD'], '^IXIC': ['100.NDX', 'USD'], '^DJI': ['100.DJIA', 'USD'], '^HSI': ['100.HSI', 'HKD'], '^HSCE': ['100.HSCEI', 'HKD'],
-  '^N225': ['100.N225', 'JPY'], '^KS11': ['100.KS11', 'KRW'], '^TWII': ['100.TWII', 'TWD'], '^FTSE': ['100.FTSE', 'GBP'], '^GDAXI': ['100.GDAXI', 'EUR'], '^FCHI': ['100.FCHI', 'EUR'],
+  '^GSPC': '100.SPX', '^IXIC': '100.NDX', '^DJI': '100.DJIA', '^HSI': '100.HSI', '^HSCE': '100.HSCEI', '^N225': '100.N225',
+  '^KS11': '100.KS11', '^TWII': '100.TWII', '^FTSE': '100.FTSE', '^GDAXI': '100.GDAXI', '^FCHI': '100.FCHI',
 };
 
 /** 一个代码可能对应几个编号：美股分 105 纳斯达克、106 纽交所、107 美交所，事先不知道是哪个 */
@@ -15,15 +16,9 @@ function ids({ symbol, kind, code }) {
   if (kind === 'cn') return [`${symbol.endsWith('.SS') ? 1 : 0}.${code}`];
   if (kind === 'hk') return [`116.${code.padStart(5, '0')}`];
   if (kind === 'us') return ['105', '106', '107'].map(m => `${m}.${code.replace('-', '_')}`);
-  return INDEX[symbol] ? [INDEX[symbol][0]] : [];
+  return INDEX[symbol] ? [INDEX[symbol]] : [];
 }
 
-function currencyOf({ symbol, kind, code }) {
-  if (kind === 'us') return 'USD';
-  if (kind === 'index') return INDEX[symbol][1];
-  if (kind === 'hk') return /^8\d{4}$/.test(code) ? 'CNY' : 'HKD'; // 8 开头五位数是人民币柜台
-  return /^900/.test(code) ? 'USD' : /^200/.test(code) ? 'HKD' : 'CNY'; // B 股
-}
 const lot = s => (s.kind === 'cn' ? 100 : 1); // A 股成交量单位是手
 
 export const eastmoney = {

@@ -183,6 +183,8 @@ function onTick(fn) {
 export const market = {
   list, get, quote, bars, closes, aligned, onTick,
   now: () => Date.now(),
+  /** 当天日线走完的比例，算量比时用；非模拟标的的日线都视为已走完 */
+  elapsed: s => (get(s)?.source === 'sim' ? Math.max(1 / 288, ((Date.now() + TZ) % DAY) / DAY) : 1),
   fundamentals: s => (get(s)?.source === 'sim' ? fundamentals(s, sim.has(s) ? sim.live(s, Date.now()).price : NaN, Date.now()) : null),
   statements: s => (get(s)?.source === 'sim' ? statements(s, Date.now()) : null),
   depth: s => (sim.has(s) ? sim.depth(s, Date.now()) : { bids: [], asks: [] }),

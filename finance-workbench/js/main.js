@@ -28,6 +28,13 @@ applyPrefs(store.getDoc('prefs'));
 store.subscribe('$doc.prefs', () => applyPrefs(store.getDoc('prefs')));
 
 /* ---------- 页面加载 ---------- */
+/** 最近打开过的页面，总览的快捷入口用 */
+function remember(id) {
+  try {
+    const old = JSON.parse(localStorage.getItem('fw.ui.recent') ?? '[]');
+    localStorage.setItem('fw.ui.recent', JSON.stringify([id, ...old.filter(x => x !== id)].slice(0, 9)));
+  } catch { /* 忽略 */ }
+}
 const loaded = new Map();
 function Outlet({ id, params }) {
   const [, bump] = useState(0);
@@ -48,7 +55,7 @@ function Outlet({ id, params }) {
     }
     return () => { on = false; };
   }, [id]);
-  useEffect(() => { scrollTo(0, 0); }, [id]);
+  useEffect(() => { scrollTo(0, 0); remember(id); }, [id]);
   if (error || failed) {
     return html`<div class="page">
       <header class="page-h"><div><h1>${byId.get(id).name}</h1></div></header>
