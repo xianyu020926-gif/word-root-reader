@@ -9,13 +9,15 @@ const div = (a, b) => (ok(a, b) && b !== 0 ? a / b : NaN);
 // ---------- 资本成本 ----------
 
 /** 股权成本 = 无风险利率 + β × 风险溢价 + extra。erp 是市场风险溢价，也可改传市场收益率 rm */
-export function capm({ rf, beta, erp, rm, extra = 0 } = {}) {
+export function capm(input) {
+  const { rf, beta, erp, rm, extra = 0 } = input ?? {};
   const premium = erp ?? rm - rf;
   return ok(rf, beta, premium, extra) ? rf + beta * premium + extra : NaN;
 }
 
 /** 加权平均资本成本。equity、debt、preferred 用市值；kd 是税前债务成本 */
-export function wacc({ equity, debt = 0, preferred = 0, ke, kd = 0, kp = 0, tax = 0 } = {}) {
+export function wacc(input) {
+  const { equity, debt = 0, preferred = 0, ke, kd = 0, kp = 0, tax = 0 } = input ?? {};
   const total = equity + debt + preferred;
   return ok(total, ke, kd, kp, tax) && total > 0 ? (equity * ke + debt * kd * (1 - tax) + preferred * kp) / total : NaN;
 }
@@ -31,7 +33,8 @@ export function wacc({ equity, debt = 0, preferred = 0, ke, kd = 0, kp = 0, tax 
  * terminal：{method:'gordon', g} 永续增长；{method:'multiple', multiple} 退出倍数（收入口径乘 EBITDA，fcf0 口径乘 FCF）。
  * midYear 为年中折现；此时永续增长的终值也按年中折现，倍数法的终值仍按年末。
  */
-export function dcf({ fcf0, revenue0, margins, stages, wacc: k, terminal = {}, netDebt = 0, shares, midYear = false } = {}) {
+export function dcf(input) {
+  const { fcf0, revenue0, margins, stages, wacc: k, terminal = {}, netDebt = 0, shares, midYear = false } = input ?? {};
   const { method = 'gordon', g = 0.02, multiple } = terminal ?? {};
   const byRevenue = ok(revenue0);
   const bad = { ev: NaN, equity: NaN, perShare: NaN, rows: [], tvShare: NaN, tv: NaN, pvTv: NaN, pvFcf: NaN, fcfNext: NaN, impliedG: NaN, impliedMultiple: NaN };
@@ -49,7 +52,7 @@ export function dcf({ fcf0, revenue0, margins, stages, wacc: k, terminal = {}, n
   const rows = [];
   let prev = { revenue: revenue0, fcf: fcf0 }, m = { ...margins };
   stages.forEach((s, stage) => {
-    const n = Math.round(s?.years);
+    const n = clampYears(s?.years);
     m = { ...margins, ...s?.margins };
     for (let i = 0; i < n; i++) {
       const growth = ok(s.to) && n > 1 ? s.growth + (s.to - s.growth) * i / (n - 1) : s.growth;
@@ -89,7 +92,8 @@ export function dcf({ fcf0, revenue0, margins, stages, wacc: k, terminal = {}, n
  * 目标用 price（每股，需 shares）、equity（股权价值）或 ev 之一；stage 指定改动第几阶段的 growth，默认第一阶段。
  * 无解返回 NaN。
  */
-export function reverseDcf({ price, equity, ev, stage = 0, ...inputs } = {}) {
+export function reverseDcf(input) {
+  const { price, equity, ev, stage = 0, ...inputs } = input ?? {};
   const target = ok(ev) ? ev : (ok(equity) ? equity : price * inputs.shares) + (inputs.netDebt ?? 0);
   if (!ok(target) || !Array.isArray(inputs.stages) || !inputs.stages[stage]) return NaN;
   const gap = growth => dcf({ ...inputs, stages: inputs.stages.map((s, i) => (i === stage ? { ...s, growth } : s)) }).ev - target;
@@ -99,13 +103,15 @@ export function reverseDcf({ price, equity, ev, stage = 0, ...inputs } = {}) {
 // ---------- 股利与剩余收益 ----------
 
 /** 戈登永续增长：D1 / (r − g)。给 d1，或给刚派发的 d0 */
-export function ddmGordon({ d0, d1, r, g } = {}) {
+export function ddmGordon(input) {
+  const { d0, d1, r, g } = input ?? {};
   const next = d1 ?? d0 * (1 + g);
   return ok(next, r, g) && r > g ? next / (r - g) : NaN;
 }
 
 /** 两阶段股利折现：前 years 年按 g1 增长，之后按 g2 永续 */
-export function ddmTwoStage({ d0, g1, years, g2, r } = {}) {
+export function ddmTwoStage(input) {
+  const { d0, g1, years, g2, r } = input ?? {};
   const n = Math.round(years);
   if (!ok(d0, g1, years, g2, r) || n < 0 || n > 500 || r <= g2 || r <= -1) return { value: NaN, pvStage1: NaN, pvTerminal: NaN, tv: NaN, rows: [] };
   const rows = Array.from({ length: n }, (_, i) => {
@@ -118,7 +124,8 @@ export function ddmTwoStage({ d0, g1, years, g2, r } = {}) {
 }
 
 /** H 模型：增速在 2 × half 年内从 gs 线性降到 gl。结果是近似值，gs 与 gl 相差越大误差越大 */
-export function ddmH({ d0, gs, gl, half, r } = {}) {
+export function ddmH(input) {
+  const { d0, gs, gl, half, r } = input ?? {};
   return ok(d0, gs, gl, half, r) && r > gl && half >= 0 ? d0 * (1 + gl + half * (gs - gl)) / (r - gl) : NaN;
 }
 
@@ -127,7 +134,8 @@ export function ddmH({ d0, gs, gl, half, r } = {}) {
  * roe 可以是数或逐年数组；payout 分红率；persistence 是预测期后超额收益每年保留的比例
  * （0 立即归零，1 永远不变；填 1+g 即按 g 永续增长，需小于 1+r）。
  */
-export function residualIncome({ bps, roe, r, years, payout = 0, persistence = 0 } = {}) {
+export function residualIncome(input) {
+  const { bps, roe, r, years, payout = 0, persistence = 0 } = input ?? {};
   const list = Array.isArray(roe) ? roe : new Array(clampYears(years)).fill(roe);
   if (!ok(bps, r, payout, persistence, ...list) || !list.length || bps <= 0 || r <= -1 || persistence >= 1 + r) {
     return { value: NaN, pvRi: NaN, pvTerminal: NaN, rows: [] };
@@ -230,7 +238,8 @@ const capOf = s => s.marketCap ?? s.price * s.shares;
  * 财务比率，键见 RATIOS。有上期报表 prev 时，周转和回报类用期初期末平均数，否则用期末数。
  * days 是报告期天数：年报 365，季报传 91。季报的收益率、周转率不做年化。
  */
-export function ratios(s, prev, { days = 365 } = {}) {
+export function ratios(s, prev, opt) {
+  const { days = 365 } = opt ?? {};
   if (!s) return Object.fromEntries(RATIOS.map(r => [r.key, NaN]));
   const avg = key => (ok(prev?.[key]) ? (s[key] + prev[key]) / 2 : s[key]);
   const invested = x => x.equity + debtOf(x) - x.cash;
@@ -288,7 +297,7 @@ export function ratios(s, prev, { days = 365 } = {}) {
 
 /** 杜邦分析。three、five 是三步、五步拆解，各项相乘都等于 roe；有 prev 时资产和净资产用平均数 */
 export function dupont(s, prev) {
-  const avg = key => (ok(prev?.[key]) ? (s[key] + prev[key]) / 2 : s?.[key]);
+  const avg = key => (ok(prev?.[key]) ? (s?.[key] + prev[key]) / 2 : s?.[key]);
   const assets = avg('totalAssets'), equity = avg('equity');
   const netMargin = div(s?.netIncome, s?.revenue), assetTurnover = div(s?.revenue, assets), equityMultiplier = div(assets, equity);
   const taxBurden = div(s?.netIncome, s?.pretax), interestBurden = div(s?.pretax, s?.ebit), ebitMargin = div(s?.ebit, s?.revenue);
@@ -408,7 +417,8 @@ const quantile = (list, p) => {
  * 可比公司倍数法。company 是报表（同 ratios 的字段），peers 是 [{name, pe, pb, ps, pfcf, evEbitda, evSales}]。
  * 每行给出同行倍数的下四分位、中位数、上四分位和对应的每股价值；亏损等无意义的倍数自动剔除。
  */
-export function multiples({ company, peers, netDebt, shares } = {}) {
+export function multiples(input) {
+  const { company, peers, netDebt, shares } = input ?? {};
   if (!company || !Array.isArray(peers)) return [];
   const n = shares ?? company.shares, debt = netDebt ?? debtOf(company) - (company.cash ?? 0);
   const fcf = company.fcf ?? company.cfo - Math.abs(company.capex);
@@ -428,7 +438,8 @@ export function multiples({ company, peers, netDebt, shares } = {}) {
  * 估值区间汇总（足球场图）。items：[{label, lo, hi, mid?}]。
  * 返回剔除无效项后的 items、坐标范围 min/max、中点均值 center、各方法的共同区间 overlap（没有则为 null）、相对现价的空间 upside。
  */
-export function football(items, { price } = {}) {
+export function football(items, opt) {
+  const { price } = opt ?? {};
   const list = (Array.isArray(items) ? items : []).filter(x => ok(x?.lo, x?.hi)).map(x => {
     const lo = Math.min(x.lo, x.hi), hi = Math.max(x.lo, x.hi);
     return { ...x, lo, hi, mid: ok(x.mid) ? x.mid : (lo + hi) / 2 };

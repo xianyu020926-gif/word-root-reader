@@ -43,15 +43,13 @@ export const sendJson = (res, status, body) => send(res, status, JSON.stringify(
 export async function readJson(req, limit) {
   if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, '只接受 JSON 内容');
   const text = await new Promise((resolve, reject) => {
-    const tooBig = () => reject(new HttpError(413, `内容超过 ${Math.round(limit / 1e6)} MB 上限`));
-    if (Number(req.headers['content-length']) > limit) return tooBig();
     const chunks = [];
     let size = 0;
     req.on('data', chunk => {
       size += chunk.length;
       if (size <= limit) return chunks.push(chunk);
       chunks.length = 0;
-      tooBig();
+      reject(new HttpError(413, `内容超过 ${Math.round(limit / 1e6)} MB 上限`));
     });
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);

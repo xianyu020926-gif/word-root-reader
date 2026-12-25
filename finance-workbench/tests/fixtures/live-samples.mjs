@@ -7,7 +7,7 @@ export const yahooChart = {
     result: [{
       meta: {
         currency: 'USD', symbol: 'AAPL', exchangeName: 'NMS', instrumentType: 'EQUITY', regularMarketTime: at('2026-01-05T21:00:01Z'), gmtoffset: -18000, exchangeTimezoneName: 'America/New_York',
-        regularMarketPrice: 271.2999877929688, regularMarketDayHigh: 272.9, regularMarketDayLow: 268.4, regularMarketVolume: 45000000, shortName: 'Apple Inc.', chartPreviousClose: 260, dataGranularity: '1d', range: '5d',
+        regularMarketPrice: 271.29998779296875, regularMarketDayHigh: 272.9, regularMarketDayLow: 268.4, regularMarketVolume: 45000000, shortName: 'Apple Inc.', chartPreviousClose: 260, dataGranularity: '1d', range: '5d',
       },
       // 第一根在夏令时（开盘 13:30 UTC），其余在冬令时（14:30 UTC）；倒数第二行没有成交，各项为 null
       timestamp: ['2025-10-31T13:30:00Z', '2025-12-31T14:30:00Z', '2026-01-02T14:30:00Z', '2026-01-03T14:30:00Z', '2026-01-05T21:00:01Z'].map(at),

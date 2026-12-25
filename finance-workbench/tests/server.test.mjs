@@ -4,7 +4,8 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { connect } from 'node:net';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp, ROOT } from '../server/app.mjs';
@@ -42,7 +43,13 @@ async function start(options = {}) {
     await new Promise(ok => server.close(ok));
     await rm(dataDir, { recursive: true, force: true });
   });
-  return { port, dataDir, base: `http://127.0.0.1:${port}` };
+  return { port, dataDir, server, base: `http://127.0.0.1:${port}` };
+}
+/** 已经关掉的服务器的地址 */
+async function closed() {
+  const { port, base } = await start();
+  await cleanup.pop()();
+  return { port, base };
 }
 /** fetch 不能改 Host，也会规范化 .. ，这里直接发原始请求 */
 const raw = (port, path, { method = 'GET', headers = {} } = {}) => new Promise((ok, fail) => {
@@ -51,6 +58,11 @@ const raw = (port, path, { method = 'GET', headers = {} } = {}) => new Promise((
     res.on('data', c => chunks.push(c)).on('end', () => ok({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString() }));
   });
   req.on('error', fail).end();
+});
+/** 逐字节发送请求头，返回状态码：node:http 会把空的 Host 自动补全 */
+const wire = (port, text) => new Promise(ok => {
+  let out = '';
+  connect(port, '127.0.0.1').on('data', d => { out += d; }).on('close', () => ok(Number(out.split(' ')[1]))).write(text);
 });
 
 /* ---------- 静态文件与访问限制 ---------- */
@@ -74,19 +86,33 @@ test('静态文件：类型、不缓存、安全响应头', async () => {
 });
 
 test('静态文件：不能越出目录，也不提供点开头的文件', async () => {
-  const { port, dataDir } = await start();
-  await writeFile(join(dataDir, 'store.json'), '{}');
-  for (const path of ['/../package.json', '/..%2f..%2fREADME.md', '/%2e%2e/%2e%2e/etc/passwd', '/js/../../README.md', '/.data/store.json', '/.gitignore', '/js/%2e%2e/%2edata/store.json', '/js%5c..%5c..%5cREADME.md', '/a%00.js', '/%zz', '/none.js', '/js/']) {
+  const dir = await mkdtemp(join(tmpdir(), 'fw-site-'));
+  cleanup.push(() => rm(dir, { recursive: true, force: true }));
+  const root = join(dir, 'site');
+  await mkdir(join(root, 'js'), { recursive: true });
+  await mkdir(join(root, '.data'));
+  await Promise.all([[root, 'index.html'], [root, '.env'], [root, '.data/store.json'], [dir, 'secret.txt']].map(([at, name]) => writeFile(join(at, name), name === 'index.html' ? '首页' : '机密')));
+  await symlink(join(dir, 'secret.txt'), join(root, 'link.txt'));
+  await symlink(dir, join(root, 'up'));
+  const { port } = await start({ root });
+  assert.equal((await raw(port, '/?x=1')).text, '首页');
+  for (const path of [
+    '/../secret.txt', '/..%2fsecret.txt', '/%2e%2e/secret.txt', '/js/..%2f..%2fsecret.txt', '/js%5c..%5c..%5csecret.txt', '/%2fetc/passwd', '///etc/passwd', '/link.txt', '/up/secret.txt',
+    '/.env', '/%2eenv', '/.data/store.json', '/js/%2e%2e/%2edata/store.json', '/a%00.js', '/%zz', '/none.js', '/js/',
+  ]) {
     const res = await raw(port, path);
     assert.equal(res.status, 404, path);
+    assert.ok(!res.text.includes('机密'), path);
   }
 });
 
 test('Host 必须指向本机；开放给局域网时只放行 IP 和指定名字', async () => {
   const local = await start();
-  for (const [host, status] of [['127.0.0.1', 200], ['localhost:4173', 200], ['[::1]:4173', 200], ['evil.example', 403], ['127.0.0.1.evil.example', 403], ['192.168.1.5:4173', 403], ['', 403]]) {
+  for (const [host, status] of [['127.0.0.1', 200], ['localhost:4173', 200], ['[::1]:4173', 200], ['evil.example', 403], ['127.0.0.1.evil.example', 403], ['192.168.1.5:4173', 403]]) {
     assert.equal((await raw(local.port, '/', { headers: { host } })).status, status, host);
   }
+  assert.equal(await wire(local.port, 'GET / HTTP/1.1\r\nHost: \r\nConnection: close\r\n\r\n'), 403);
+  assert.equal(await wire(local.port, 'GET / HTTP/1.0\r\n\r\n'), 403);
   assert.match((await raw(local.port, '/api/health', { headers: { host: 'evil.example' } })).text, /"ok":false/);
   const lan = await start({ host: '0.0.0.0', env: { ALLOW_HOSTS: 'nas.local' } });
   for (const [host, status] of [['192.168.1.5:4173', 200], ['[fe80::1]:4173', 200], ['nas.local:4173', 200], ['evil.example', 403]]) {
@@ -121,9 +147,8 @@ test('server.mjs 直接运行：打印中文地址，端口被占时说明原因
     child.on('exit', () => ok(out));
   });
   assert.match(await run({ PORT: String(port) }), new RegExp(`端口 ${port} 已被占用`));
-  const probe = await start();
-  await cleanup.pop()(); // 腾出刚拿到的空闲端口
-  assert.match(await run({ PORT: String(probe.port) }), new RegExp(`金融工作台已启动：http://127\\.0\\.0\\.1:${probe.port}/`));
+  const free = (await closed()).port;
+  assert.match(await run({ PORT: String(free) }), new RegExp(`金融工作台已启动：http://127\\.0\\.0\\.1:${free}/`));
 });
 
 /* ---------- 数据文件 ---------- */
@@ -178,13 +203,13 @@ test('雅虎：报价的昨收取上一交易日，K 线去空行、日期不受
   const live = createLive({ fetch: fake([['yahoo.com/v8/finance/chart/AAPL', () => json(sample.yahooChart)]]) });
   const { quotes: [q], missing } = await live.quote('AAPL');
   assert.deepEqual(q, {
-    symbol: 'AAPL', name: 'Apple Inc.', price: 271.29999, prevClose: 269.10001, open: 270, high: 272.9, low: 268.4, volume: 45000000,
+    symbol: 'AAPL', name: 'Apple Inc.', price: 271.3, prevClose: 269.1, open: 270, high: 272.9, low: 268.4, volume: 45000000,
     currency: 'USD', time: Date.parse('2026-01-05T21:00:01Z'), source: '雅虎财经',
   });
   assert.deepEqual(missing, []);
   const r = await live.bars('aapl', { interval: '1d', range: '1y' });
   assert.deepEqual(r.bars.map(b => b.t), [day(2025, 10, 31), day(2025, 12, 31), day(2026, 1, 2), day(2026, 1, 5)]);
-  assert.deepEqual(r.bars.at(-1), { t: day(2026, 1, 5), o: 270, h: 272.9, l: 268.4, c: 271.29999, v: 45000000 });
+  assert.deepEqual(r.bars.at(-1), { t: day(2026, 1, 5), o: 270, h: 272.9, l: 268.4, c: 271.3, v: 45000000 });
   assert.deepEqual([r.symbol, r.currency, r.interval, r.range, r.source], ['AAPL', 'USD', '1d', '1y', '雅虎财经']);
 });
 
@@ -314,7 +339,7 @@ test('汇率：Frankfurter 优先，失败时用欧洲央行文件换算；外�
   const r = await backup.fx('USD');
   assert.equal(r.source, '欧洲央行');
   assert.equal(r.rates.CNY, 7); // 8.12 / 1.16
-  assert.equal(r.rates.EUR, 0.86206897);
+  assert.equal(r.rates.EUR, 0.8620689655);
   assert.ok(!('USD' in r.rates));
   await assert.rejects(backup.fx('美元'), e => e.status === 400);
 });
@@ -345,17 +370,21 @@ test('缓存、并发上限和参数检查', async () => {
 });
 
 test('外部请求只能去固定域名，不跟随跳转', async () => {
-  const get = createUpstream({ fetch: fake([['yahoo.com', () => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } })]]) });
+  const get = createUpstream({ fetch: fake([['yahoo.com', (_url, init) => {
+    assert.equal(init.redirect, 'manual');
+    return new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } });
+  }]]) });
   for (const url of ['https://evil.example/', 'http://query1.finance.yahoo.com/', 'https://query1.finance.yahoo.com.evil.example/', 'http://127.0.0.1/']) await assert.rejects(get(url), /不允许访问/);
   await assert.rejects(get('https://query1.finance.yahoo.com/x'), /跳转/);
 });
 
 /* ---------- AI ---------- */
-const sse = (parts, { fail } = {}) => new Response(new ReadableStream({
-  async start(c) {
-    for (const p of parts) c.enqueue(typeof p === 'string' ? new TextEncoder().encode(p) : p);
-    if (fail) c.error(new Error('断开'));
-    else c.close();
+/** parts 逐段送达；最后正常结束（end）、出错（fail）或一直不结束（hang） */
+const sse = (parts, last = 'end') => new Response(new ReadableStream({
+  pull(c) {
+    if (parts.length) c.enqueue(typeof parts[0] === 'string' ? new TextEncoder().encode(parts.shift()) : parts.shift());
+    else if (last === 'fail') c.error(new Error('断开'));
+    else if (last === 'end') c.close();
   },
 }), { headers: { 'content-type': 'text/event-stream' } });
 const delta = text => `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`;
@@ -434,7 +463,7 @@ test('live.js：只在本机地址探测，接口形状与页面约定一致', a
     ['yahoo.com/v8', () => json(sample.yahooChart)], ['v1/finance/search', () => json(sample.yahooSearch)],
     ['frankfurter.dev', () => json(sample.frankfurterLatest)], ['ulist.np', () => json(sample.eastmoneyQuotes)], ['deepseek.com', () => reply()],
   ]);
-  const { base, dataDir } = await start({ fetch: upstream });
+  const { base, dataDir, server } = await start({ fetch: upstream });
 
   const away = await load('https://example.com', 'away');
   assert.equal(await away.available(), false);
@@ -444,7 +473,7 @@ test('live.js：只在本机地址探测，接口形状与页面约定一致', a
   assert.equal(await live.available(), true);
   assert.deepEqual(await live.health(), { ok: true, kind: 'local', ai: false, version: '1.0.0' });
   const [q] = await live.quote(['AAPL']);
-  assert.equal(q.price, 271.29999);
+  assert.equal(q.price, 271.3);
   const quotes = await live.quote(['600519', '000099']);
   assert.deepEqual(quotes.map(x => x.symbol), ['600519.SS', '000099.SZ']);
   assert.ok(Number.isNaN(quotes[1].open), '缺失值是 NaN');
@@ -465,12 +494,23 @@ test('live.js：只在本机地址探测，接口形状与页面约定一致', a
   const texts = [];
   assert.equal(await live.ai(hello.messages, { key: 'sk-test-000000', onText: t => texts.push(t) }), '先涨后跌');
   assert.deepEqual(texts, ['先涨', '先涨后跌']);
-  reply = () => sse([delta('说到一半')], { fail: true });
-  await assert.rejects(live.ai(hello.messages, { key: 'sk-test-000000' }), e => /回答不完整/.test(e.message) && e.text === '说到一半' && e.code === undefined);
+  const cut = e => e.message === '连接中断，回答不完整' && e.text === '说到一半' && e.code === undefined;
+  reply = () => sse([delta('说到一半')], 'fail');
+  await assert.rejects(live.ai(hello.messages, { key: 'sk-test-000000' }), cut);
   reply = () => sse(['data: [DONE]\n\n']);
   await assert.rejects(live.ai(hello.messages, { key: 'sk-test-000000' }), /没有返回内容/);
   await assert.rejects(live.ai(hello.messages), /还没有配置 DeepSeek 密钥/);
-  const gone = AbortSignal.abort();
-  await assert.rejects(live.ai(hello.messages, { signal: gone }), { name: 'AbortError' });
+  await assert.rejects(live.ai(hello.messages, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+
+  reply = () => sse([delta('说到一半')], 'hang');
+  const stop = new AbortController();
+  await assert.rejects(live.ai(hello.messages, { key: 'sk-test-000000', signal: stop.signal, onText: () => stop.abort() }), { name: 'AbortError' });
+  await assert.rejects(live.ai(hello.messages, { key: 'sk-test-000000', onText: () => server.closeAllConnections() }), cut);
+
+  // 读取失败过，就不能用手上不完整的数据去覆盖文件
+  const down = await load((await closed()).base, 'down');
+  assert.equal(await down.available(), false);
+  await assert.rejects(down.loadStore(), /连不上本机服务器/);
+  await assert.rejects(down.saveStore({ shards: [] }), /没有读到本机数据文件/);
   delete globalThis.location;
 });

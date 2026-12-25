@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as lib from '../js/lib/tax.js';
 import {
   BONUS_CLIFFS, BRACKETS, LABOR_BRACKETS, MONTHLY_BRACKETS, POLICY, SPECIAL_DEDUCTIONS,
   bonusTax, compareBonus, iit, laborTax, specialTotal, withholding,
@@ -140,4 +141,7 @@ test('非法输入返回 NaN，不抛错', () => {
   assert.deepEqual(withholding({ income: NaN }).rows, []);
   assert.ok(Number.isNaN(laborTax(100, '其他').tax));
   assert.ok(Number.isNaN(specialTotal({ children: NaN }).total));
+  for (const [name, f] of Object.entries(lib)) {
+    if (typeof f === 'function') assert.doesNotThrow(() => [f(), f(null), f(null, null, null, null), f({}, {}, {}, {})], name);
+  }
 });

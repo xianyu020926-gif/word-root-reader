@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as lib from '../js/lib/bonds.js';
 import {
   bill, bootstrap, dayCount, discount, duration, fitNS, forward, interp, keyRates, nelsonSiegel,
   priceBond, scenario, schedule, yearFraction, ytm, zSpread,
@@ -193,4 +194,8 @@ test('非法输入返回 NaN 或空数组，不抛错', () => {
   assert.ok(Number.isNaN(bill({ days: 0, price: 99 }).bey));
   assert.ok(Number.isNaN(nelsonSiegel(null, 1)));
   assert.deepEqual([schedule({}), bootstrap(null), bootstrap([{ t: 1 }]), keyRates({}), keyRates()], [[], [], [], [], []]);
+  assert.deepEqual(bootstrap([{ t: 1e9, rate: 0.02 }]), [], '期限过长');
+  for (const [name, f] of Object.entries(lib)) {
+    if (typeof f === 'function') assert.doesNotThrow(() => [f(), f(null), f(null, null, null, null), f({}, {}, {}, {})], name);
+  }
 });

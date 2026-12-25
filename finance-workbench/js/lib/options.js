@@ -79,7 +79,8 @@ const nanOf = keys => Object.fromEntries(keys.map(k => [k, NaN]));
  * itm 是风险中性下到期实值的概率 N(±d2)；lambda 是实际杠杆 delta·S/price。
  * T≤0 或 v=0 时返回极限值：价格等于（折现后的）内在价值，gamma、vega 等为 0。
  */
-export function bs({ type, S, K, T, r, q = 0, v } = {}) {
+export function bs(input) {
+  const { type, S, K, T, r, q = 0, v } = input ?? {};
   const w = signOf(type);
   if (!w || !ok(S, K, T, r, q, v) || S < 0 || K < 0 || v < 0) return nanOf(GREEKS);
   const t = Math.max(T, 0), root = Math.sqrt(t), sd = v * root;
@@ -137,7 +138,8 @@ function bsPrice(w, S, K, t, r, q, v) {
 }
 
 /** Black-76 期货期权。delta、gamma 等对期货价格 F 求导；rho 只含折现的影响 */
-export function black76({ type, F, K, T, r, v } = {}) {
+export function black76(input) {
+  const { type, F, K, T, r, v } = input ?? {};
   const g = bs({ type, S: F, K, T, r, q: r, v });
   g.rho = -Math.max(T, 0) * g.price * PCT;
   delete g.phi;
@@ -153,7 +155,8 @@ export function probITM(opt) {
  * 到期前的一倍标准差波动范围。move = S·v·√T，lo/hi 是对数正态的 ±1σ 分位；
  * absMove 是预期绝对波动 ≈ 0.8·S·v·√T，与平值跨式的价格相当。
  */
-export function expectedMove({ S, v, T, r = 0, q = 0, sd = 1 } = {}) {
+export function expectedMove(input) {
+  const { S, v, T, r = 0, q = 0, sd = 1 } = input ?? {};
   if (!ok(S, v, T, r, q, sd) || S <= 0 || v < 0 || T < 0) return { move: NaN, pct: NaN, lo: NaN, hi: NaN, absMove: NaN };
   const s = v * Math.sqrt(T) * sd, drift = (r - q - v * v / 2) * T;
   return { move: S * s, pct: s, lo: S * Math.exp(drift - s), hi: S * Math.exp(drift + s), absMove: S * v * Math.sqrt(2 * T / Math.PI) };
@@ -206,7 +209,8 @@ function tree(w, S, K, T, r, q, v, n, american) {
  * CRR 二叉树，支持美式提前行权和连续股息率。
  * european 是同一棵树上的欧式价，early = 美式 − 欧式（提前行权溢价）。
  */
-export function binomial({ type, S, K, T, r, q = 0, v, steps = 500, american = true } = {}) {
+export function binomial(input) {
+  const { type, S, K, T, r, q = 0, v, steps = 500, american = true } = input ?? {};
   const w = signOf(type), n = Math.round(steps);
   if (!w || !ok(S, K, T, r, q, v, steps) || S <= 0 || K <= 0 || v < 0 || n < 1 || n > 5000) {
     return nanOf(['price', 'delta', 'gamma', 'theta', 'vega', 'rho', 'european', 'early']);
@@ -247,7 +251,8 @@ function bestExercise(w, S, K, T, r, q) {
  * kind：'down-in' | 'down-out' | 'up-in' | 'up-out'，H 是障碍价。
  * 现价已触及障碍时，敲入等同普通期权，敲出价值为 0，knocked 为 true。
  */
-export function barrier({ type, S, K, H, T, r, q = 0, v, kind } = {}) {
+export function barrier(input) {
+  const { type, S, K, H, T, r, q = 0, v, kind } = input ?? {};
   const w = signOf(type);
   const m = /^(down|up)-(in|out)$/.exec(kind ?? '');
   if (!w || !m || !ok(S, K, H, T, r, q, v) || S <= 0 || K <= 0 || H <= 0 || v < 0) {
@@ -301,7 +306,8 @@ function barrierPrice(w, dir, out, S, K, H, T, r, q, v) {
 // ---------- 数字期权 ----------
 
 /** 数字期权。kind：'cash' 到期实值付 payout 现金，'asset' 到期实值付一单位标的 */
-export function digital({ type, S, K, T, r, q = 0, v, kind = 'cash', payout = 1 } = {}) {
+export function digital(input) {
+  const { type, S, K, T, r, q = 0, v, kind = 'cash', payout = 1 } = input ?? {};
   const w = signOf(type), keys = ['price', 'delta', 'gamma', 'theta', 'vega', 'rho', 'prob'];
   if (!w || !ok(S, K, T, r, q, v, payout) || S <= 0 || K <= 0 || v < 0 || !['cash', 'asset'].includes(kind)) return nanOf(keys);
   const t = Math.max(T, 0), root = Math.sqrt(t), sd = v * root;
@@ -340,7 +346,8 @@ export function digital({ type, S, K, T, r, q = 0, v, kind = 'cash', payout = 1 
 // ---------- 亚式期权 ----------
 
 /** 几何平均亚式期权闭式解；平均价取 steps 个等间隔观察日（不含今天，含到期日） */
-export function asianGeo({ type, S, K, T, r, q = 0, v, steps = 50 } = {}) {
+export function asianGeo(input) {
+  const { type, S, K, T, r, q = 0, v, steps = 50 } = input ?? {};
   const w = signOf(type), n = Math.round(steps);
   if (!w || !ok(S, K, T, r, q, v, steps) || S <= 0 || K <= 0 || T <= 0 || v <= 0 || n < 1) return NaN;
   const mean = (r - q - v * v / 2) * T * (n + 1) / (2 * n);
@@ -354,10 +361,12 @@ export function asianGeo({ type, S, K, T, r, q = 0, v, steps = 50 } = {}) {
  * n 条路径、steps 个观察日，同一 seed 结果可复现。se 是标准误，ci 是 95% 置信区间；
  * plain/plainSe 是不用控制变量的估计，供对比。
  */
-export function asianMC({ type, S, K, T, r, q = 0, v, n = 20000, steps = 50, seed = 1 } = {}) {
+export function asianMC(input) {
+  const { type, S, K, T, r, q = 0, v, n = 20000, steps = 50, seed = 1 } = input ?? {};
   const w = signOf(type), geo = asianGeo({ type, S, K, T, r, q, v, steps });
   const paths = Math.round(n), m = Math.round(steps);
-  if (!Number.isFinite(geo) || !(paths >= 2)) return { price: NaN, se: NaN, ci: [NaN, NaN], geometric: NaN, plain: NaN, plainSe: NaN, n: 0 };
+  // 总步数上限约合数秒计算，避免页面卡死
+  if (!Number.isFinite(geo) || !(paths >= 2) || paths * m > 1e8) return { price: NaN, se: NaN, ci: [NaN, NaN], geometric: NaN, plain: NaN, plainSe: NaN, n: 0 };
   const normal = gaussian(seed);
   const dt = T / m, drift = (r - q - v * v / 2) * dt, vol = v * Math.sqrt(dt), disc = Math.exp(-r * T), x0 = Math.log(S);
   let mx = 0, my = 0, sxx = 0, syy = 0, sxy = 0;
@@ -416,7 +425,8 @@ function gaussian(seed) {
  * 由欧式期权价格反推波动率。价格低于内在价值或高于上界（无套利范围外）返回 NaN，恰为内在价值返回 0。
  * 先用平价关系换算成虚值一侧的时间价值，再对价格取对数求根，深度实值、虚值都稳定。
  */
-export function impliedVol(price, { type, S, K, T, r = 0, q = 0 } = {}) {
+export function impliedVol(price, opt) {
+  const { type, S, K, T, r = 0, q = 0 } = opt ?? {};
   const w = signOf(type);
   if (!w || !ok(price, S, K, T, r, q) || S <= 0 || K <= 0 || T <= 0 || price < 0) return NaN;
   const fs = S * Math.exp(-q * T), pk = K * Math.exp(-r * T);
@@ -524,7 +534,8 @@ export function netPremium(legs, mult = 1) {
 }
 
 // 预先整理各腿，返回损益函数和远端信息；任何一腿不完整返回 null
-function prepare(legs, { t, r = RATE, q = 0, mult = 1, dv = 0 } = {}) {
+function prepare(legs, opts) {
+  const { t, r = RATE, q = 0, mult = 1, dv = 0 } = opts ?? {};
   if (!Array.isArray(legs) || !legs.length || !ok(r, q, mult, dv)) return null;
   const now = t ?? nearExpiry(legs);
   if (!ok(now) || now < 0) return null;
@@ -574,7 +585,8 @@ function prepare(legs, { t, r = RATE, q = 0, mult = 1, dv = 0 } = {}) {
 }
 
 /** 单腿在 t 年后的理论单价 */
-export function legValue(leg, S, { t = 0, r = RATE, q = 0, dv = 0 } = {}) {
+export function legValue(leg, S, opt) {
+  const { t = 0, r = RATE, q = 0, dv = 0 } = opt ?? {};
   const w = signOf(leg?.type);
   if (!w) return leg?.type === 'stock' && ok(S) ? S : NaN;
   if (!ok(S, leg.K, leg.T, t, r, q) || S < 0) return NaN;
@@ -587,14 +599,15 @@ export function legValue(leg, S, { t = 0, r = RATE, q = 0, dv = 0 } = {}) {
  * t 缺省为最近一腿的到期日；各腿按自己的剩余时间估值，已到期的腿按 S 的内在价值计。
  * mult 是合约乘数，标的腿也乘（1 手期权配 mult 份标的）；dv 是波动率整体变动。S 可以是数组。
  */
-export function payoff(legs, S, opts = {}) {
+export function payoff(legs, S, opts) {
   const p = prepare(legs, opts);
   const one = s => (p && ok(s) && s >= 0 ? p.pnl(s) : NaN);
   return Array.isArray(S) ? S.map(one) : one(S);
 }
 
 /** 组合希腊值与理论价值（单位同 bs，已乘数量、方向和 mult）；t 缺省为 0，即现在 */
-export function greeks(legs, S, { t = 0, r = RATE, q = 0, mult = 1, dv = 0 } = {}) {
+export function greeks(legs, S, opt) {
+  const { t = 0, r = RATE, q = 0, mult = 1, dv = 0 } = opt ?? {};
   const keys = ['delta', 'gamma', 'theta', 'vega', 'rho', 'phi', 'vanna', 'volga', 'charm'];
   const p = prepare(legs, { t, r, q, mult, dv });
   if (!p || !ok(S) || S < 0) return { value: NaN, pnl: NaN, ...nanOf(keys) };
@@ -626,7 +639,7 @@ function scanNodes(p) {
 }
 
 /** 盈亏平衡点（升序）。到期时逐段求根，未到期时先扫描再精修 */
-export function breakevens(legs, opts = {}) {
+export function breakevens(legs, opts) {
   const p = prepare(legs, opts);
   if (!p) return [];
   const nodes = scanNodes(p);
@@ -654,7 +667,7 @@ export function breakevens(legs, opts = {}) {
  * 组合的最大盈利与最大亏损（maxLoss 是损益的最小值，亏损为负数）。
  * 远端斜率不为零即无上限 / 无下限，返回 Infinity / -Infinity。profitAt、lossAt 是对应的标的价格。
  */
-export function extremes(legs, opts = {}) {
+export function extremes(legs, opts) {
   const p = prepare(legs, opts);
   if (!p) return { maxProfit: NaN, maxLoss: NaN, profitAt: NaN, lossAt: NaN };
   const nodes = scanNodes(p), vals = nodes.map(p.pnl), eps = 1e-10 * p.scale * p.size;
@@ -693,7 +706,8 @@ function refine(f, a, b) {
  * 盈利概率：假设 t 年后标的服从对数正态分布，损益大于 0 的概率。
  * v 缺省取各期权腿按数量加权的平均波动率；漂移默认 r − q，也可传 mu 指定年化预期收益率。
  */
-export function probProfit(legs, S, { t, r = RATE, q = 0, v, mu, mult = 1, dv = 0 } = {}) {
+export function probProfit(legs, S, opt) {
+  const { t, r = RATE, q = 0, v, mu, mult = 1, dv = 0 } = opt ?? {};
   const p = prepare(legs, { t, r, q, mult, dv });
   if (!p || !(S > 0)) return NaN;
   const opts = legs.filter(l => signOf(l.type) && Number.isFinite(l.v));
@@ -719,7 +733,8 @@ export function probProfit(legs, S, { t, r = RATE, q = 0, v, mu, mult = 1, dv = 
  * 参数化微笑：IV = atm + skew·m + curv·m²，m = ln(K/S)/√T 且截断在 ±1。
  * 除以 √T 让近月的微笑更陡；skew 为负表示低行权价更贵。结果不低于 atm 的 20%。
  */
-export function smileVol(K, S, T, { atm = 0.2, skew = -0.1, curv = 0.1 } = {}) {
+export function smileVol(K, S, T, opt) {
+  const { atm = 0.2, skew = -0.1, curv = 0.1 } = opt ?? {};
   if (!ok(K, S, T, atm, skew, curv) || K <= 0 || S <= 0 || T < 0 || atm <= 0) return NaN;
   const m = clamp(Math.log(K / S) / Math.sqrt(Math.max(T, 1 / DAYS)), -1, 1);
   return Math.max(0.2 * atm, atm + skew * m + curv * m * m);
@@ -729,7 +744,8 @@ export function smileVol(K, S, T, { atm = 0.2, skew = -0.1, curv = 0.1 } = {}) {
  * 期权链。strikes 可给行权价数组，或给档数（默认 15，平值居中）；step 覆盖默认行权价间距。
  * 每行 {K, iv, atm, call, put}，call/put 含 price、iv 和 bs() 的全部希腊值。
  */
-export function chain({ S, T, r, q = 0, atm = 0.2, skew = -0.1, curv = 0.1, strikes = 15, step } = {}) {
+export function chain(input) {
+  const { S, T, r, q = 0, atm = 0.2, skew = -0.1, curv = 0.1, strikes = 15, step } = input ?? {};
   if (!ok(S, T, r, q) || S <= 0 || T < 0) return [];
   let list = strikes;
   if (!Array.isArray(strikes)) {

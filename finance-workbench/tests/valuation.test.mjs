@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as lib from '../js/lib/valuation.js';
 import {
   RATIOS, altmanZ, beneishM, capm, dcf, ddmGordon, ddmH, ddmTwoStage, dupont, football, multiples,
   piotroski, ratios, residualIncome, reverseDcf, sensitivity, wacc,
@@ -134,4 +135,8 @@ test('非法输入返回 NaN 或空，不抛错', () => {
     ratios(null).roe, dupont().roe, altmanZ().z, altmanZ(null).z2, beneishM().m, football().center];
   nan.forEach((x, i) => assert.ok(Number.isNaN(x), `第 ${i} 项得到 ${x}`));
   assert.deepEqual([multiples(), sensitivity(null, [1], [1]), football(null).items], [[], [], []]);
+  assert.ok(Number.isNaN(dcf({ fcf0: 1, stages: [{ years: 1e9, growth: 0.1 }], wacc: 0.1 }).ev), '年数过大');
+  for (const [name, f] of Object.entries(lib)) {
+    if (typeof f === 'function') assert.doesNotThrow(() => [f(), f(null), f(null, null, null, null), f({}, {}, {}, {})], name);
+  }
 });

@@ -1,6 +1,7 @@
 // 本机服务器的客户端：公开行情、AI、数据文件。页面不是从本机打开时一律安静地返回“不可用”。
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 let probe = null;
+let storeRead = false;
 let lastSaved = '';
 
 async function request(path, { params = {}, ...init } = {}) {
@@ -9,7 +10,7 @@ async function request(path, { params = {}, ...init } = {}) {
   try {
     return await fetch(url, init);
   } catch (e) {
-    if (e?.name === 'AbortError') throw e;
+    if (init.signal?.aborted) throw e;
     throw new Error('连不上本机服务器，请确认它还在运行');
   }
 }
@@ -45,7 +46,10 @@ async function ai(messages, { key, onText, signal } = {}) {
   let text = '';
   let rest = '';
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read().catch(e => {
+      if (signal?.aborted) throw e;
+      return { done: true };
+    });
     if (done) throw Object.assign(new Error('连接中断，回答不完整'), { text });
     const events = (rest + value).split('\n\n');
     rest = events.pop();
@@ -79,8 +83,14 @@ export const live = {
   ai,
 
   /** 读取本机数据文件；还没有保存过时为 null */
-  loadStore: async () => (await api('/api/store')).data,
+  async loadStore() {
+    const { data } = await api('/api/store');
+    storeRead = true;
+    return data;
+  },
+  /** 整体保存。没有成功读取过就不写，以免用不完整的数据盖掉文件；一次同步会按分片重复调用，内容相同时跳过 */
   async saveStore(obj) {
+    if (!storeRead) throw new Error('没有读到本机数据文件，数据先留在浏览器里，请刷新页面重试');
     const text = JSON.stringify(obj);
     if (text === lastSaved) return;
     await api('/api/store', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text });

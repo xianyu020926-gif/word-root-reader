@@ -243,4 +243,10 @@ test('日期工具与非法输入', () => {
     t.breakeven().price, t.liquidation().price, t.fire().target, t.flatRateApr().apr, t.carryCost().fair, t.forwardFx().forward, t.pip({ lots: NaN }).value, t.mixedLoan().totalPaid];
   nan.forEach((x, i) => assert.ok(Number.isNaN(x), `第 ${i} 项`));
   assert.deepEqual([t.loan().rows, t.grow().series, t.irrAll('x'), t.mixedLoan().rows], [[], [], [], []]);
+  assert.deepEqual(t.loan({ principal: 0.001, rate: 0.04, months: 12 }).rows, [], '本金不足一分');
+  assert.equal(t.dayString(1e12), '');
+  assert.equal(t.fire({ expense: 1, assets: 0, saving: 0, rate: 0, maxYears: Infinity }).series.length, 201);
+  for (const [name, f] of Object.entries(t)) {
+    if (typeof f === 'function') assert.doesNotThrow(() => [f(), f(null), f(null, null, null, null), f({}, {}, {}, {})], name);
+  }
 });

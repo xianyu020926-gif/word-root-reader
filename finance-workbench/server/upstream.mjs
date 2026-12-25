@@ -60,8 +60,8 @@ export function createUpstream({ fetch, timeout = 8000, parallel = 6 }) {
 /* ---------- 各数据源共用的小工具 ---------- */
 export const DAY = 86400000;
 export const num = x => (x === null || x === undefined || x === '' || x === '-' ? NaN : Number(x));
-/** 去掉 189.7100067138672 这类浮点噪声 */
-export const tidy = x => (Number.isFinite(x) ? Number(x.toPrecision(8)) : null);
+/** 去掉换算留下的浮点噪声，例如 8.12 / 1.16 = 7.000000000000001 */
+export const tidy = x => (Number.isFinite(x) ? Number(x.toPrecision(10)) : null);
 export const isDaily = interval => ['1d', '1w', '1mo'].includes(interval);
 /** 不同数据源对周线、月线的日期标法不同，统一成周一和当月 1 日 */
 export const periodStart = (t, interval) => {

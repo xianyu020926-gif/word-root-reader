@@ -7,6 +7,17 @@ const INTERVAL = { '1w': '1wk' };
 const MINOR = { GBp: ['GBP', 100], GBX: ['GBP', 100], ZAc: ['ZAR', 100], ILA: ['ILS', 100] };
 const TYPE = { EQUITY: 'stock', ETF: 'etf', MUTUALFUND: 'custom', INDEX: 'index', CURRENCY: 'fx', FUTURE: 'commodity', CRYPTOCURRENCY: 'crypto' };
 
+// 价格是单精度浮点数，271.3 会写成 271.29998779296875：找回原来的写法
+const exact = x => {
+  const single = Math.fround(x);
+  if (Math.abs(x - single) > Math.abs(x) * 1e-14) return x; // 本来就是正常的双精度数
+  for (let digits = 1; digits < 9; digits++) {
+    const y = Number(x.toPrecision(digits));
+    if (Math.fround(y) === single) return y;
+  }
+  return x;
+};
+
 // 日线时间戳是当地开盘时刻或零点。接口只给当前的时差，夏令时切换会差 1 小时，所以多加 1 小时再取日期
 const localDay = (sec, offset) => Math.floor((sec + offset + 3600) / 86400) * DAY;
 
@@ -20,7 +31,7 @@ async function chart(get, symbol, interval, range) {
   const q = indicators?.quote?.[0] ?? {};
   const [currency, unit] = MINOR[meta.currency] ?? [meta.currency || 'USD', 1];
   const offset = meta.gmtoffset ?? 0;
-  const price = x => num(x) / unit;
+  const price = x => exact(num(x)) / unit;
   return {
     name: meta.shortName || meta.longName || symbol,
     currency,

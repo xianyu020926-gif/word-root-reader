@@ -24,26 +24,26 @@ export function createStore(dir) {
     }
   }
 
-  // 先写临时文件再改名，中途断电也不会留下半个文件
+  // 先写临时文件再改名，中途断电也不会留下半个文件。文件名带进程号，同时开着两个服务器也不会互相写乱
   async function write(data) {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await writeFile(join(dir, '.gitignore'), '*\n');
-    const handle = await open(`${file}.tmp`, 'w', 0o600);
+    const temp = `${file}.${process.pid}.tmp`;
+    const handle = await open(temp, 'w', 0o600);
     try {
       await handle.writeFile(JSON.stringify(data));
       await handle.sync();
     } finally {
       await handle.close();
     }
-    await rename(`${file}.tmp`, file);
+    await rename(temp, file);
   }
 
-  return {
-    load: () => queue.then(load),
-    save(data) {
-      const job = queue.then(() => write(data));
-      queue = job.catch(() => {});
-      return job;
-    },
+  // 读写排队，一次只做一件
+  const next = run => {
+    const job = queue.then(run);
+    queue = job.catch(() => {});
+    return job;
   };
+  return { load: () => next(load), save: data => next(() => write(data)) };
 }

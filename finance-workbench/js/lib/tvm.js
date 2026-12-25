@@ -21,7 +21,8 @@ export function dayNumber(d) {
 
 /** 天数 → 'YYYY-MM-DD' */
 export function dayString(n) {
-  return Number.isFinite(n) ? new Date(n * DAY).toISOString().slice(0, 10) : '';
+  const d = new Date(Number.isFinite(n) ? n * DAY : NaN);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 }
 
 export function isMonthEnd(n) {
@@ -42,6 +43,7 @@ export function shiftMonths(n, k, eom = false) {
 
 /** Brent 求根。f(a) 与 f(b) 必须异号，否则返回 NaN */
 export function brent(f, a, b, tol = 1e-14, maxIter = 200) {
+  if (typeof f !== 'function') return NaN;
   let fa = f(a), fb = f(b);
   if (fa === 0) return a;
   if (fb === 0) return b;
@@ -298,7 +300,8 @@ export function futureCost(amount, inflation, years) {
  * annual 是年化收益率（实际年利率），月利率 = (1+annual)^(1/12) − 1；compounding:'nominal' 时改用 annual/12。
  * step 是每月投入额逐年递增的比例。
  */
-export function grow({ initial = 0, monthly = 0, annual, years, timing = 'end', inflation = 0, step = 0, compounding = 'effective' } = {}) {
+export function grow(input) {
+  const { initial = 0, monthly = 0, annual, years, timing = 'end', inflation = 0, step = 0, compounding = 'effective' } = input ?? {};
   const due = dueFlag(timing);
   const n = Math.round(years * 12);
   if (!ok(initial, monthly, annual, years, inflation, step, due) || annual <= -1 || inflation <= -1 || n < 0 || n > 2400) {
@@ -322,7 +325,8 @@ export function grow({ initial = 0, monthly = 0, annual, years, timing = 'end', 
  * 用一段价格做定额定投，并与“第一天一次性买入同样总额”比较。
  * every 是间隔期数；fee 是费率（从投入额里扣）；给出 dates 时计算年化（XIRR）。
  */
-export function dca({ prices, amount, every = 1, fee = 0, dates } = {}) {
+export function dca(input) {
+  const { prices, amount, every = 1, fee = 0, dates } = input ?? {};
   const bad = { invested: NaN, shares: NaN, value: NaN, profit: NaN, ret: NaN, avgCost: NaN, avgPrice: NaN, annual: NaN, times: 0, series: [], lump: { shares: NaN, value: NaN, ret: NaN } };
   if (!Array.isArray(prices) || !ok(amount, every, fee) || amount <= 0 || every < 1 || fee < 0 || fee >= 1) return bad;
   const usable = prices.map(p => Number.isFinite(p) && p > 0);
@@ -365,7 +369,8 @@ export function dca({ prices, amount, every = 1, fee = 0, dates } = {}) {
  * 财务自由测算，全部按今天的购买力计。
  * expense 年支出；saving 年储蓄（也可给 income，用收入减支出）；swr 是安全提取率。
  */
-export function fire({ expense, assets = 0, saving, income, rate: annual, inflation = 0, swr = 0.04, age, maxYears = 100 } = {}) {
+export function fire(input) {
+  const { expense, assets = 0, saving, income, rate: annual, inflation = 0, swr = 0.04, age, maxYears = 100 } = input ?? {};
   const save = saving ?? (Number.isFinite(income) ? income - expense : NaN);
   if (!ok(expense, assets, save, annual, inflation, swr) || expense < 0 || swr <= 0 || annual <= -1 || inflation <= -1) {
     return { target: NaN, years: NaN, age: NaN, realRate: NaN, gap: NaN, savingsRate: NaN, passive: NaN, series: [] };
@@ -375,7 +380,7 @@ export function fire({ expense, assets = 0, saving, income, rate: annual, inflat
   let years = assets >= target ? 0 : nper(r, save, assets, -target);
   if (!(years >= 0)) years = NaN;
   const series = [];
-  const end = Math.min(maxYears, Number.isFinite(years) ? Math.ceil(years) + 10 : maxYears);
+  const end = Math.min(maxYears, 200, Number.isFinite(years) ? Math.ceil(years) + 10 : Infinity);
   for (let y = 0, a = assets; y <= end; y++, a = a * (1 + r) + save) {
     series.push({ year: y, age: Number.isFinite(age) ? age + y : NaN, assets: a, target, passive: a * swr });
   }
@@ -405,12 +410,12 @@ const roundTo = dp => {
  *   mode 'shorten' 缩短年限、月供不变，'reduce' 减少月供、期限不变。
  * 每行 payment = principal + interest，不含提前还款，提前还款单列在 prepay。金额逐期四舍五入到分，尾差并入最后一期。
  */
-export function loan({ principal, rate: annual, months, method = 'annuity', startDate, firstDate, prepay = [], dp = 2 } = {}) {
-  const n = Math.round(months);
-  if (!ok(principal, annual, months) || principal <= 0 || annual < 0 || n < 1 || n > 1200 || !['annuity', 'principal', 'interest'].includes(method)) {
+export function loan(input) {
+  const { principal, rate: annual, months, method = 'annuity', startDate, firstDate, prepay = [], dp = 2 } = input ?? {};
+  const n = Math.round(months), round = roundTo(dp);
+  if (!ok(principal, annual, months) || !(round(principal) > 0) || annual < 0 || n < 1 || n > 1200 || !['annuity', 'principal', 'interest'].includes(method)) {
     return { rows: [], totalInterest: NaN, totalPaid: NaN, months: 0, firstPayment: NaN, lastPayment: NaN, prepaid: NaN, savedInterest: NaN, savedMonths: NaN };
   }
-  const round = roundTo(dp);
   const i = annual / 12;
   const first = dayNumber(firstDate), start = dayNumber(startDate);
   const dateOf = k => dayString(Number.isFinite(first) ? shiftMonths(first, k - 1) : shiftMonths(start, k));
@@ -496,7 +501,8 @@ export function compareLoans(a, b) {
 }
 
 /** 组合贷：公积金 fund 与商贷 commercial 分别按 loan() 的参数给出，逐期合并 */
-export function mixedLoan({ fund, commercial, startDate, firstDate } = {}) {
+export function mixedLoan(input) {
+  const { fund, commercial, startDate, firstDate } = input ?? {};
   const f = loan({ startDate, firstDate, ...fund }), c = loan({ startDate, firstDate, ...commercial });
   const parts = [f, c].filter(x => x.rows.length);
   const round = roundTo(2);
@@ -525,7 +531,8 @@ export function mixedLoan({ fund, commercial, startDate, firstDate } = {}) {
  * 分期手续费折算真实年利率。feeRate 是每期手续费率（按最初本金收），upfrontRate 是一次性收取的费率。
  * 本金逐期归还而手续费不减，所以真实利率接近名义费率的两倍。
  */
-export function flatRateApr({ principal = 1, months, feeRate = 0, upfrontRate = 0 } = {}) {
+export function flatRateApr(input) {
+  const { principal = 1, months, feeRate = 0, upfrontRate = 0 } = input ?? {};
   if (!ok(principal, months, feeRate, upfrontRate) || principal <= 0 || months < 1 || feeRate < 0 || upfrontRate < 0 || upfrontRate >= 1) {
     return { apr: NaN, ear: NaN, monthly: NaN, flat: NaN, payment: NaN, totalFee: NaN, totalPaid: NaN };
   }
@@ -538,7 +545,8 @@ export function flatRateApr({ principal = 1, months, feeRate = 0, upfrontRate = 
 // ---------- 交易 ----------
 
 /** 凯利公式：胜率 p，赢时赚 b、输时亏 a（都以下注额为 1）。f<0 表示不该下注 */
-export function kelly({ p, b, a = 1 } = {}) {
+export function kelly(input) {
+  const { p, b, a = 1 } = input ?? {};
   if (!ok(p, b, a) || p < 0 || p > 1 || b <= 0 || a <= 0) return { f: NaN, half: NaN, quarter: NaN, edge: NaN, growth: NaN };
   const f = p / a - (1 - p) / b;
   const bet = Math.max(0, f);
@@ -547,7 +555,8 @@ export function kelly({ p, b, a = 1 } = {}) {
 }
 
 /** 按单笔风险定仓位。lot 是最小交易单位（A 股 100），mult 是合约乘数，maxPct 是单一持仓占比上限 */
-export function positionSize({ equity, riskPct, entry, stop, lot = 1, mult = 1, target, maxPct = Infinity } = {}) {
+export function positionSize(input) {
+  const { equity, riskPct, entry, stop, lot = 1, mult = 1, target, maxPct = Infinity } = input ?? {};
   const perUnit = Math.abs(entry - stop) * mult;
   if (!ok(equity, riskPct, entry, stop, lot, mult) || equity <= 0 || riskPct < 0 || entry <= 0 || lot <= 0 || !(perUnit > 0)) {
     return { qty: NaN, riskAmount: NaN, perUnit: NaN, notional: NaN, weight: NaN, actualRisk: NaN, actualRiskPct: NaN, side: '', rr: NaN };
@@ -570,7 +579,8 @@ export function positionSize({ equity, riskPct, entry, stop, lot = 1, mult = 1, 
  * 计入费用后的保本价。feeRate 双边佣金率，minFee 每笔最低佣金，otherRate 双边其他费率（过户费等），
  * taxRate 只在卖出时收（印花税）。side 为 'short' 时先卖后买。
  */
-export function breakeven({ entry, qty = 1, side = 'long', feeRate = 0, minFee = 0, otherRate = 0, taxRate = 0 } = {}) {
+export function breakeven(input) {
+  const { entry, qty = 1, side = 'long', feeRate = 0, minFee = 0, otherRate = 0, taxRate = 0 } = input ?? {};
   if (!ok(entry, qty, feeRate, minFee, otherRate, taxRate) || entry <= 0 || qty <= 0 || !['long', 'short'].includes(side)) {
     return { price: NaN, pct: NaN, fees: NaN };
   }
@@ -595,7 +605,8 @@ export function recoveryGain(loss) {
  * 逐仓强平价。维持保证金按标记价计：保证金 + 浮动盈亏 = mmr × 标记价 × 数量。
  * extra 是每单位持仓追加的保证金。忽略手续费和资金费率，实际强平价以交易所为准。
  */
-export function liquidation({ side = 'long', entry, leverage, mmr = 0.005, extra = 0 } = {}) {
+export function liquidation(input) {
+  const { side = 'long', entry, leverage, mmr = 0.005, extra = 0 } = input ?? {};
   if (!ok(entry, leverage, mmr, extra) || entry <= 0 || leverage <= 0 || mmr < 0 || mmr >= 1 || extra < 0 || !['long', 'short'].includes(side)) {
     return { price: NaN, movePct: NaN, margin: NaN, bankruptcy: NaN };
   }
@@ -611,7 +622,8 @@ export function liquidation({ side = 'long', entry, leverage, mmr = 0.005, extra
 const yearsOf = (T, days, basis) => (Number.isFinite(T) ? T : days / basis);
 
 /** 持有成本定价：F = S·e^((r+storage−q)T)，连续复利；T 为年，或给 days（按 365 天） */
-export function carryCost({ spot, futures, T, days, r = 0, q = 0, storage = 0 } = {}) {
+export function carryCost(input) {
+  const { spot, futures, T, days, r = 0, q = 0, storage = 0 } = input ?? {};
   const t = yearsOf(T, days, 365);
   if (!ok(spot, t, r, q, storage) || spot <= 0 || t < 0) {
     return { fair: NaN, basis: NaN, basisPct: NaN, annualBasis: NaN, impliedRepo: NaN, mispricing: NaN };
@@ -632,7 +644,8 @@ export function carryCost({ spot, futures, T, days, r = 0, q = 0, storage = 0 } 
  * 抛补利率平价的远期汇率。spot 是 1 单位外币折多少本币，rd 本币利率，rf 外币利率。
  * 默认单利、按 360 天；comp:'cont' 为连续复利。
  */
-export function forwardFx({ spot, rd, rf, T, days, basis = 360, comp = 'simple' } = {}) {
+export function forwardFx(input) {
+  const { spot, rd, rf, T, days, basis = 360, comp = 'simple' } = input ?? {};
   const t = yearsOf(T, days, basis);
   if (!ok(spot, rd, rf, t) || spot <= 0 || t < 0) return { forward: NaN, points: NaN, premium: NaN };
   const forward = comp === 'cont' ? spot * Math.exp((rd - rf) * t) : spot * (1 + rd * t) / (1 + rf * t);
@@ -640,7 +653,8 @@ export function forwardFx({ spot, rd, rf, T, days, basis = 360, comp = 'simple' 
 }
 
 /** 点值。units 默认一标准手；toAccount 是 1 单位报价货币折多少账户货币 */
-export function pip({ lots = 1, size = 100000, pipSize = 0.0001, toAccount = 1, pips = 1, price } = {}) {
+export function pip(input) {
+  const { lots = 1, size = 100000, pipSize = 0.0001, toAccount = 1, pips = 1, price } = input ?? {};
   if (!ok(lots, size, pipSize, toAccount, pips)) return { value: NaN, quote: NaN, total: NaN, notional: NaN };
   const quote = lots * size * pipSize;
   return { value: quote * toAccount, quote, total: quote * toAccount * pips, notional: ok(price) ? lots * size * price * toAccount : NaN };

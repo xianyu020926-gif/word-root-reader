@@ -60,7 +60,8 @@ export const SPECIAL_DEDUCTIONS = [
  * loan、degree、certificate 为 true/false；medical 是全年医保目录内自付金额；months 是享受月数。
  * 同时填了房贷和房租时只计较大的一项。
  */
-export function specialTotal({ children = 0, infants = 0, share = 1, elderly = 0, loan = false, rent = 0, degree = false, certificate = false, medical = 0, months = 12 } = {}) {
+export function specialTotal(input) {
+  const { children = 0, infants = 0, share = 1, elderly = 0, loan = false, rent = 0, degree = false, certificate = false, medical = 0, months = 12 } = input ?? {};
   if (!ok(children, infants, share, elderly, rent, medical, months)) return { total: NaN, items: [] };
   const rule = Object.fromEntries(SPECIAL_DEDUCTIONS.map(d => [d.key, d]));
   const house = loan && rule.loan.amount >= rent ? 'loan' : rent > 0 ? 'rent' : '';
@@ -87,7 +88,8 @@ export function specialTotal({ children = 0, infants = 0, share = 1, elderly = 0
  * 给出 withheld（已预扣税额）时返回 settle：diff 正数为应退、负数为应补，exempt 表示可免于补税。
  * net = 全部收入 − 三险一金 − 个税；effective 是税额占收入的比例；toNext 是距下一档还差的应纳税所得额。
  */
-export function iit({ income = 0, labor = 0, author = 0, royalty = 0, social = 0, special = 0, other = 0, basic = BASIC_DEDUCTION, withheld } = {}) {
+export function iit(input) {
+  const { income = 0, labor = 0, author = 0, royalty = 0, social = 0, special = 0, other = 0, basic = BASIC_DEDUCTION, withheld } = input ?? {};
   const all = [income, labor, author, royalty, social, special, other, basic];
   if (!ok(...all) || all.some(x => x < 0)) {
     return { gross: NaN, base: NaN, deductions: NaN, taxable: NaN, rate: NaN, quick: NaN, level: NaN, tax: NaN, net: NaN, effective: NaN, toNext: NaN, settle: null };
@@ -138,7 +140,8 @@ export const BONUS_CLIFFS = MONTHLY_BRACKETS.slice(0, -1).map((b, i) => {
  * cliff：奖金落在盲区时为 {from, to, loss}，loss 是比只发 from 少到手的钱，否则为 null。
  * split：全年总额不变时工资与奖金的最省税拆法 {wage, bonus, tax, save}，save 相对 best；同样省税时取改动最小的。
  */
-export function compareBonus({ income = 0, bonus = 0, ...rest } = {}) {
+export function compareBonus(input) {
+  const { income = 0, bonus = 0, ...rest } = input ?? {};
   const wage = iit({ income, ...rest }), all = iit({ income: income + bonus, ...rest }), single = bonusTax(bonus);
   if (!ok(wage.tax, all.tax, single.tax)) return { separate: null, merged: null, best: '', save: NaN, cliff: null, split: null };
   const separate = { wageTax: wage.tax, bonusTax: single.tax, total: cents(wage.tax + single.tax), net: cents(wage.net + single.net) };
@@ -172,7 +175,8 @@ const EACH = ['income', 'social', 'special', 'other'];
  * bonus 在 bonusMonth 发放并单独计税，bonusMode:'merged' 时并入当月工资。
  * 返回 {rows:[{month,income,social,cumIncome,cumDeduct,taxable,rate,quick,cumTax,tax,bonus,bonusTax,net}], income, tax, net}。
  */
-export function withholding({ startMonth = 1, firstJob = false, lowIncome = false, bonus = 0, bonusMonth = 12, bonusMode = 'separate', ...input } = {}) {
+export function withholding(options) {
+  const { startMonth = 1, firstJob = false, lowIncome = false, bonus = 0, bonusMonth = 12, bonusMode = 'separate', ...input } = options ?? {};
   const series = Object.fromEntries(EACH.map(k => {
     const v = input[k] ?? 0;
     return [k, Array.from({ length: 12 }, (_, i) => (Array.isArray(v) ? v[i] ?? 0 : v))];

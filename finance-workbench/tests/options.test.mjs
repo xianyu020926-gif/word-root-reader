@@ -262,4 +262,8 @@ test('非法输入返回 NaN 或空数组，不抛错', () => {
   assert.ok(Number.isNaN(o.probProfit([], 100)));
   assert.ok(Number.isNaN(o.smileVol(0, 1, 1)));
   assert.deepEqual([o.breakevens(), o.chain(), o.STRATS[0].build(-1, 0.2, 1)], [[], [], []]);
+  assert.ok(Number.isNaN(o.asianMC({ type: 'call', S: 100, K: 100, T: 1, r: 0, v: 0.2, n: 1e9 }).price), '路径数过大');
+  for (const [name, f] of Object.entries(o)) {
+    if (typeof f === 'function') assert.doesNotThrow(() => [f(), f(null), f(null, null, null, null), f({}, {}, {}, {})], name);
+  }
 });

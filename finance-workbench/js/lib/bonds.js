@@ -96,8 +96,8 @@ function layout({ face = 100, coupon, freq = 2, years, settle, maturity, conv = 
 }
 
 /** 结算日之后的现金流 [{n,date,days,t,coupon,principal,amount}]；从到期日往回推，月末到期的付息日都落在月末（eom:false 关闭） */
-export function schedule(bond = {}) {
-  const lay = bond.maturity == null ? null : layout({ coupon: 0, ...bond });
+export function schedule(bond) {
+  const lay = bond?.maturity == null ? null : layout({ coupon: 0, ...bond });
   return lay ? lay.flows.map(x => ({ ...x, days: dayNumber(x.date) - lay.info.now })) : [];
 }
 
@@ -129,7 +129,8 @@ function valueAt(lay, y) {
  * 由收益率算价格。期限用 years，或 settle + maturity（配 conv 计息规则）。
  * dirty 全价、clean 净价、accrued 应计利息；flows 附每笔的折现因子 df 和现值 pv。
  */
-export function priceBond({ ytm: y, ...bond } = {}) {
+export function priceBond(input) {
+  const { ytm: y, ...bond } = input ?? {};
   const lay = layout(bond);
   const dirty = lay && ok(y) ? valueAt(lay, y).pv : NaN;
   if (!ok(dirty)) return { dirty: NaN, clean: NaN, accrued: NaN, flows: [] };
@@ -157,7 +158,8 @@ function solveYield(lay, target) {
 }
 
 /** 到期收益率。price 是净价，也可改传全价 dirty */
-export function ytm({ price, dirty, ...bond } = {}) {
+export function ytm(input) {
+  const { price, dirty, ...bond } = input ?? {};
   const lay = layout(bond);
   return lay ? solveYield(lay, targetOf(lay, { price, dirty })) : NaN;
 }
@@ -166,7 +168,8 @@ export function ytm({ price, dirty, ...bond } = {}) {
  * 久期与凸性。给 ytm，或给 price（净价）/ dirty（全价）由函数反推收益率。
  * dv01 是收益率变动 1 个基点时全价的变动额；effective、effectiveConvexity 由收益率上下平移 bump 重新定价得到。
  */
-export function duration({ ytm: y, price, dirty, bump = 0.0001, ...bond } = {}) {
+export function duration(input) {
+  const { ytm: y, price, dirty, bump = 0.0001, ...bond } = input ?? {};
   const lay = layout(bond);
   const rate = lay ? (ok(y) ? y : solveYield(lay, targetOf(lay, { price, dirty }))) : NaN;
   const p = ok(rate) ? valueAt(lay, rate) : { pv: NaN };
@@ -188,7 +191,8 @@ export function duration({ ytm: y, price, dirty, bump = 0.0001, ...bond } = {}) 
  * 贴现国库券：贴现率、价格、货币市场收益率（ACT/360）与债券等价收益率互换，已知任意一个即可。
  * 超过 182 天的按美国财政部的半年复利口径算 bey。
  */
-export function bill({ days, face = 100, price, discount, bey } = {}) {
+export function bill(input) {
+  const { days, face = 100, price, discount, bey } = input ?? {};
   const n = days / 365, long = days > 182;
   let p = NaN;
   if (ok(days, face) && days > 0 && days <= 366 && face > 0) {
@@ -272,7 +276,8 @@ function slopes(h, s) {
 }
 
 /** 曲线上 t 年的零息利率。method：'loglinear'（贴现因子对数线性）| 'cubic'（零息利率单调三次） */
-export function interp(curve, t, { method = 'loglinear', comp = 'annual' } = {}) {
+export function interp(curve, t, opt) {
+  const { method = 'loglinear', comp = 'annual' } = opt ?? {};
   const list = knots(curve, comp);
   if (!list || !ok(t) || t < 0) return NaN;
   const at = Math.max(t, 1e-9);
@@ -280,13 +285,15 @@ export function interp(curve, t, { method = 'loglinear', comp = 'annual' } = {})
 }
 
 /** 曲线上 t 年的贴现因子 */
-export function discount(curve, t, { method = 'loglinear', comp = 'annual' } = {}) {
+export function discount(curve, t, opt) {
+  const { method = 'loglinear', comp = 'annual' } = opt ?? {};
   const list = knots(curve, comp);
   return list && ok(t) && t >= 0 ? Math.exp(-curveFn(list, method)(t)) : NaN;
 }
 
 /** t1 到 t2 年之间的年化远期利率 */
-export function forward(curve, t1, t2, { method = 'loglinear', comp = 'annual' } = {}) {
+export function forward(curve, t1, t2, opt) {
+  const { method = 'loglinear', comp = 'annual' } = opt ?? {};
   const list = knots(curve, comp);
   if (!list || !ok(t1, t2) || t1 < 0 || t2 <= t1) return NaN;
   const g = curveFn(list, method);
@@ -298,14 +305,15 @@ export function forward(curve, t1, t2, { method = 'loglinear', comp = 'annual' }
  * 也接受债券报价 {t, coupon, price}（面值 100 的全价）。freq 是付息频率，可在单点上覆盖。
  * 返回 [{t, par, zero, rate, df, fwd}]：zero 与 rate 相同，按年复利；fwd 是上一节点到本节点的远期利率。
  */
-export function bootstrap(points, { freq = 1 } = {}) {
+export function bootstrap(points, opt) {
+  const { freq = 1 } = opt ?? {};
   if (!Array.isArray(points)) return [];
   const input = points.filter(p => ok(p?.t) && p.t > 0).sort((a, b) => a.t - b.t);
   const known = [];
   const out = [];
   for (const p of input) {
     const f = p.freq ?? freq;
-    if (!FREQS.includes(f) || (known.length && p.t <= known[known.length - 1].t)) return [];
+    if (!FREQS.includes(f) || p.t > 200 || (known.length && p.t <= known[known.length - 1].t)) return [];
     const quoted = ok(p.price), rate = quoted ? p.coupon ?? 0 : p.rate;
     if (!ok(rate)) return [];
     const flows = [];
@@ -346,7 +354,8 @@ export function nelsonSiegel(p, t) {
  * 最小二乘拟合：给定 tau 时其余参数是线性的，所以在 tau 上做网格搜索再精修。
  * 返回 {b0,b1,b2,tau,(b3,tau2),rmse,fitted:[{t,rate,fit,err}]}
  */
-export function fitNS(points, { svensson = false } = {}) {
+export function fitNS(points, opt) {
+  const { svensson = false } = opt ?? {};
   const data = (Array.isArray(points) ? points : []).map(p => ({ t: p?.t, rate: p?.rate ?? p?.zero })).filter(p => ok(p.t, p.rate) && p.t > 0);
   const bad = { b0: NaN, b1: NaN, b2: NaN, tau: NaN, ...(svensson && { b3: NaN, tau2: NaN }), rmse: NaN, fitted: [] };
   if (data.length < (svensson ? 6 : 4)) return bad;
@@ -469,8 +478,8 @@ function onCurve({ curve, method = 'loglinear', comp = 'annual', ytm: y, price, 
 }
 
 /** Z 利差：零息曲线整体加多少后，折现值等于债券全价（price 净价，或 dirty 全价）。口径随曲线的 comp */
-export function zSpread(opt = {}) {
-  if (!opt.curve) return NaN;
+export function zSpread(opt) {
+  if (!opt?.curve) return NaN;
   return onCurve(opt)?.spread ?? NaN;
 }
 
@@ -480,7 +489,8 @@ const KEYS = [0.5, 1, 2, 3, 5, 7, 10, 20, 30];
  * 关键利率久期：逐个关键期限把零息利率上下推 bump（相邻期限间按三角形衰减）后重新定价。
  * 参数同 zSpread，另可用 ytm 代替 curve（平坦曲线）。返回 [{t, duration, dv01}]，duration 之和约等于有效久期。
  */
-export function keyRates({ tenors = KEYS, bump = 0.0001, ...opt } = {}) {
+export function keyRates(input) {
+  const { tenors = KEYS, bump = 0.0001, ...opt } = input ?? {};
   const c = onCurve(opt);
   const ks = Array.isArray(tenors) ? tenors.filter(t => t > 0).sort((a, b) => a - b) : [];
   if (!c || !ks.length || !(bump > 0)) return [];
@@ -502,7 +512,8 @@ export function keyRates({ tenors = KEYS, bump = 0.0001, ...opt } = {}) {
  * roll 是持有年数（赚票息并沿曲线下滑）。bond 的参数同 keyRates，可带 curve。
  * parts 依次为 持有、平移、扭曲 三步的损益；approx 是平移那一步的久期、凸性近似。
  */
-export function scenario({ bond, curve, shift = 0, twist = 0, roll = 0 } = {}) {
+export function scenario(input) {
+  const { bond, curve, shift = 0, twist = 0, roll = 0 } = input ?? {};
   const c = bond && ok(shift, twist, roll) && roll >= 0 ? onCurve({ ...bond, ...(curve && { curve }) }) : null;
   if (!c) {
     return {

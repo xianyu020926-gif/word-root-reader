@@ -17,5 +17,5 @@ server.on('error', e => {
 });
 server.listen(port, host, () => {
   console.log(`金融工作台已启动：http://${shown}:${port}/ （按 Ctrl+C 停止）`);
-  if (!isLoopback(host)) console.warn('注意：同一网络里的其他设备也能打开这个地址，并读写你保存的数据。只在信任的网络里这样用。');
+  if (!isLoopback(host)) console.warn('注意：同一网络里的其他设备也能访问这个地址，读写你保存的数据，并借用你设置的 AI 密钥发请求。只在信任的网络里这样用。');
 });

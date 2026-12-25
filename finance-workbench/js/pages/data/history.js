@@ -5,6 +5,8 @@ import { market, useHistory } from '../../core/market.js';
 import { fmt } from '../../core/format.js';
 import { go } from '../../core/router.js';
 
+// 波动率和利率不是可以持有的资产，算年化没有意义
+const NO_RETURN = new Set(['vol', 'volatility', 'rate', 'yield']);
 const day = t => new Date(t).toISOString().slice(0, 10);
 
 export function HistoryList() {
@@ -14,7 +16,7 @@ export function HistoryList() {
   const rows = useMemo(() => (ready ? market.list({ type: 'history' }).map(i => {
     const b = market.bars(i.symbol, '1d');
     const step = Math.max(1, Math.floor(b.length / 60));
-    return { ...i, n: b.length, from: b[0]?.t, to: b[b.length - 1]?.t, years: (b[b.length - 1]?.t - b[0]?.t) / 31557600000, total: b[b.length - 1]?.c / b[0]?.c, spark: b.filter((_, k) => k % step === 0).map(x => x.c) };
+    return { ...i, n: b.length, from: b[0]?.t, to: b[b.length - 1]?.t, cagr: NO_RETURN.has(i.kind) ? NaN : (b[b.length - 1]?.c / b[0]?.c) ** (31557600000 / (b[b.length - 1]?.t - b[0]?.t)) - 1, spark: b.filter((_, k) => k % step === 0).map(x => x.c) };
   }) : []), [ready]);
   if (!ready) return html`<${Loading} label="正在载入历史样本" />`;
   if (!rows.length) return html`<${Note}>历史样本还没有随这个版本提供。<//>`;
@@ -31,7 +33,7 @@ export function HistoryList() {
         { key: 'spark', label: '走势', hideSm: true, render: r => html`<${Sparkline} values=${r.spark} />` },
         { key: 'from', label: '开始', align: 'r', sort: true, render: r => day(r.from) },
         { key: 'to', label: '结束', align: 'r', sort: true, render: r => day(r.to) },
-        { key: 'cagr', label: '年化', align: 'r', sort: r => r.total ** (1 / r.years), render: r => fmt.spct(r.total ** (1 / r.years) - 1, 1) },
+        { key: 'cagr', label: '年化', align: 'r', sort: r => r.cagr, render: r => fmt.spct(r.cagr, 1) },
         { key: 'source', label: '来源与许可', hideSm: true, render: r => html`<small class="muted">${[r.origin, r.license].filter(Boolean).join('，') || r.desc}</small>` },
       ]} />
     <//>`;
