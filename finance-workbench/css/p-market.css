@@ -10,6 +10,7 @@
 .mk-idx strong { font-size: 19px; line-height: 1.3; letter-spacing: -.01em; }
 .mk-idx small { color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
 .mk-four { grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--rule); }
+.mk-four > div:nth-child(4n+1) { padding-left: 0; border-left: 0; }
 .mk-names { display: grid; gap: 4px; color: var(--ink-2); }
 .mk-temp { display: grid; gap: 12px; }
 .mk-temp p { display: flex; align-items: baseline; gap: 12px; }
@@ -29,6 +30,8 @@
 .mk-ranks li { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 34px; border-bottom: 1px solid var(--rule-2); font-size: var(--fs-1); }
 .mk-ranks li button, .mk-pick, .mk-exp { padding: 0; border: 0; background: none; text-align: left; font-weight: 500; }
 .mk-ranks li button:hover, .mk-pick:hover, .mk-exp:hover { color: var(--teal); }
+.mk-pick { white-space: nowrap; }
+.mk-sec :is(th, td):last-child { padding-left: 24px; }
 .mk-pick.on { color: var(--teal); font-weight: 600; }
 .mk-exp { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; white-space: nowrap; }
 .mk-exp small { color: var(--ink-3); font-weight: 400; font-size: 13px; }

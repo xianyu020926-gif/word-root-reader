@@ -1,13 +1,11 @@
 /* 投资组合 */
-.pf-switch { gap: 10px 14px; margin-bottom: 14px; }
-.pf-tab { padding-top: 18px; }
+.pf-switch { gap: 10px 14px; }
 .pf-sections { gap: 34px; }
 .pf-two { display: inline-flex; flex-direction: column; line-height: 1.4; }
 .pf-two small { font-size: var(--fs-0); }
 .num .pf-two { align-items: flex-end; }
 .pf-bar { display: inline-flex; align-items: center; gap: 6px; }
 .pf-bar b { min-width: 40px; font-weight: 400; }
-.pf-bar::before { content: none; }
 .pf-bar i { display: block; height: 4px; min-width: 1px; background: var(--teal); }
 .pf-hold .pf-bar { width: 104px; justify-content: flex-end; }
 .pf-hold th:first-child, .pf-hold td:first-child { min-width: 118px; }
@@ -40,4 +38,43 @@
 }
 @media (max-width: 760px) {
   .pf-filters > * { flex: 1 1 40%; }
+}
+
+/* 交易日志 */
+.jn-form { gap: 12px; }
+.jn-form h4, .jn-text h4 { margin: 4px 0 0; font-size: var(--fs-1); }
+.jn-form h4 { padding-bottom: 5px; border-bottom: 1px solid var(--rule); }
+.jn-checks { gap: 4px 20px; }
+.jn-text p { margin: 2px 0 0; white-space: pre-wrap; }
+.jn-kept { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-1); }
+.jn-kept li { display: inline-flex; align-items: center; gap: 5px; }
+.jn-filters > .seg:first-child { flex: 0 0 auto; }
+.jn-filters > :last-child { flex: 1 1 200px; }
+.jn-found { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.jn-found p { margin: 0; font-size: var(--fs-2); }
+.jn-found .link { margin-right: 10px; font-weight: 600; }
+.jn-past { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.jn-few { margin-left: 6px; color: var(--warn); font-size: 12px; }
+.jn-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); border-block: 1px solid var(--rule); }
+.jn-months button { display: grid; gap: 2px; padding: 8px 6px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font-size: var(--fs-0); text-align: left; cursor: pointer; }
+.jn-months b { font-variant-numeric: tabular-nums; }
+.jn-months button:hover { background: var(--sunken); }
+.jn-months [aria-pressed=true] { border-bottom-color: var(--teal); color: var(--ink); }
+.jn-cal-h h2 { margin: 0; font-size: var(--fs-3); }
+.jn-cal-h p { margin: 0; font-size: var(--fs-1); }
+.jn-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; padding: 1px; background: var(--rule-2); }
+.jn-cal > * { min-width: 0; background: var(--bg); }
+.jn-w { padding: 6px 8px; color: var(--ink-2); font-size: var(--fs-0); }
+.jn-d { display: flex; flex-direction: column; align-items: flex-start; min-height: 78px; padding: 6px 8px; border: 0; color: var(--ink); font-size: var(--fs-0); text-align: left; font-variant-numeric: tabular-nums; }
+.jn-d b { margin-top: auto; font-size: var(--fs-1); }
+.jn-d small { color: var(--ink-2); font-size: 12px; }
+button.jn-d { cursor: pointer; }
+.jn-d[aria-pressed=true] { outline: 2px solid var(--teal); outline-offset: -2px; }
+@media (min-width: 761px) { .jn-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .jn-months { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .jn-w, .jn-d { padding: 4px; }
+  .jn-d { min-height: 62px; }
+  .jn-d b { font-size: 12px; font-weight: 600; letter-spacing: -.02em; }
+  .jn-filters > .seg:first-child { flex: 1 1 100%; }
 }

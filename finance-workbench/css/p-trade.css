@@ -1,1 +1,23 @@
-/* trade 页面组 */
+/* 模拟交易 */
+.pt-desk { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; align-items: start; padding: 14px 0 22px; border-top: 1px solid var(--rule-ink); }
+.pt-view { display: grid; gap: 10px; min-width: 0; }
+.pt-px { font-size: 22px; font-variant-numeric: tabular-nums; }
+.pt-plot { display: grid; grid-template-columns: minmax(0, 1fr) 158px; gap: 16px; }
+.pt-book { display: grid; align-content: start; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pt-book hr { width: 100%; margin: 6px 0; border: 0; border-top: 1px solid var(--rule); }
+.pt-lv { position: relative; display: grid; grid-template-columns: 30px 1fr auto; gap: 6px; align-items: center; min-height: 30px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pt-lv:hover { background: var(--sunken); }
+.pt-lv b { font-weight: 500; }
+.pt-lv i { min-width: 46px; font-style: normal; text-align: right; color: var(--ink-2); background: linear-gradient(to left, var(--sunken) calc(var(--w) * 100%), transparent 0); }
+.pt-ticket { display: grid; gap: 12px; }
+.pt-side { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); }
+.pt-side button { min-height: 40px; border: 0; background: none; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
+.pt-side .on.buy, .pt-go.buy { background: var(--rise); color: var(--bg); }
+.pt-side .on.sell, .pt-go.sell { background: var(--fall); color: var(--bg); }
+.pt-parts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: -4px; }
+.pt-parts button { min-height: 32px; border: 1px solid var(--rule); background: none; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+.pt-parts button:hover { border-color: var(--teal); color: var(--teal); }
+.pt-go { min-height: 46px; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.pt-go:disabled { background: var(--sunken); color: var(--ink-3); cursor: not-allowed; }
+@media (max-width: 1080px) { .pt-plot { grid-template-columns: minmax(0, 1fr); } .pt-book { grid-template-columns: 1fr 1fr; column-gap: 20px; } .pt-book hr { display: none; } .pt-lv { order: 1; } }
+@media (max-width: 860px) { .pt-desk { grid-template-columns: minmax(0, 1fr); } .pt-lv, .pt-parts button { min-height: 44px; } }

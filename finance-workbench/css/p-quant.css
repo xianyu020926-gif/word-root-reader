@@ -1,11 +1,14 @@
 /* 策略回测 */
-.bt-top { scroll-margin-top: 64px; }
+.bt-top, .bt-grid { scroll-margin-top: 64px; }
 .bt-grid { display: grid; gap: 24px 32px; align-items: start; grid-template-columns: minmax(0, 1fr); }
 .bt-body, .bt-side { display: grid; gap: 26px; align-content: start; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .bt-side { display: none; }
 .bt-side.open { display: grid; }
 .bt-sum { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
-.bt-sum span { min-width: 0; font-weight: 600; }
+.bt-sum > span:first-child { flex: 1; min-width: 0; font-weight: 600; }
+.bt-sum > :last-child { flex: none; }
+.bt-short { max-width: 280px; }
+.bt-nw, .bt-metrics :is(td, th) { white-space: nowrap; }
 .bt-line { display: block; }
 .bt-line + .bt-line { margin-top: 4px; }
 .bt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
@@ -42,6 +45,7 @@
 .bt-axis + .bt-axis { margin-top: -2px; }
 .bt-body .panel > .row { align-items: end; }
 .bt-body .panel > .row .sel { width: auto; }
+.bt-body .panel > .row .seg button { min-height: calc(var(--ctl) - 2px); }
 .bt-task { display: flex; align-items: center; gap: 12px; font-size: var(--fs-0); color: var(--ink-2); }
 .bt-task > span { flex: none; font-variant-numeric: tabular-nums; }
 .bt-task > :nth-child(2) { flex: 1; }
@@ -59,9 +63,18 @@
 @media (min-width: 1000px) {
   .bt-grid { grid-template-columns: 300px minmax(0, 1fr); }
   .bt-side { display: grid; position: sticky; top: 72px; max-height: calc(100dvh - 88px); padding: 0 8px 12px 2px; overflow-y: auto; scrollbar-width: thin; }
-  .bt-sum { display: none; }
+  .bt-sum, .bt-done { display: none; }
+}
+@media (min-width: 721px) {
+  .bt-n4 .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .bt-n3 .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bt-n4 .stats > div:nth-child(4n + 1), .bt-n3 .stats > div:nth-child(3n + 1) { padding-left: 0; border-left: 0; }
 }
 @media (max-width: 520px) {
   .bt-axis { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-bottom: 6px; }
   .bt-axis > :first-child { grid-column: 1 / -1; }
+  .bt-axis:has(> button) > :first-child { grid-column: 1 / 3; }
+  .bt-axis > button { grid-area: 1 / 3; justify-self: end; }
+  .bt-metrics :is(td, th) { padding-left: 0; padding-right: 6px; font-size: 13px; }
+  .bt-metrics :is(td, th):last-child { padding-right: 0; }
 }
