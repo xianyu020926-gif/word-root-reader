@@ -1,6 +1,8 @@
 // 画布笔：对齐设备像素的细线、等宽数字、K 线与指标的画法。坐标一律用 CSS 像素，笔内部换算。
 import { withAlpha, inkOn } from './kline-theme.js';
 
+export const OVER = 1, MAIN = 2; // 重画范围：只画光标层，还是连主画布一起
+
 export class Pen {
   constructor(ctx) {
     this.ctx = ctx;

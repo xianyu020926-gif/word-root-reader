@@ -123,9 +123,9 @@ export class Viewport {
     return [clamp(all, 0.01, 6), Math.max(24, this.w / 6)];
   }
 
-  setCount(count) {
+  setCount(count, widest = Infinity) {
     if (!(this.w > 0)) return;
-    this.spacing = this.w / (Math.max(1, count) + this.pad);
+    this.spacing = Math.min(this.w / (Math.max(1, count) + this.pad), widest);
     this.right = this.edge;
     this.clamp();
   }
@@ -251,12 +251,13 @@ export function linearTicks(lo, hi, step) {
   return out;
 }
 
-/** 刻度尺上的价格刻度，相邻至少隔 gap 像素。对数坐标逐级放大步长 */
-export function priceTicks(scale, gap, dp) {
-  const lo = scale.p(scale.bottom), hi = scale.p(scale.top);
-  const height = scale.bottom - scale.top;
+/** y0（下）到 y1（上）之间的价格刻度，相邻至少隔 gap 像素。对数坐标跨度不大时仍用等差刻度，跨度大时逐级放大步长 */
+export function priceTicks(scale, gap, dp, y0 = scale.bottom, y1 = scale.top) {
+  const lo = scale.p(y0), hi = scale.p(y1);
+  const height = y0 - y1;
   if (!(height > 0) || !(hi > lo)) return [];
   if (!scale.log) return linearTicks(lo, hi, niceStep(((hi - lo) * gap) / height, dp));
+  if (hi < lo * 2.5) return linearTicks(lo, hi, niceStep(hi - scale.p(y1 + gap), dp));
   const out = [];
   let p = lo;
   for (let guard = 0; guard < 100; guard++) {
@@ -269,9 +270,10 @@ export function priceTicks(scale, gap, dp) {
 }
 
 /** 百分比坐标：base 为 0% 的价格，返回 [{p, r}] */
-export function percentTicks(scale, gap, base) {
-  const lo = scale.p(scale.bottom) / base - 1, hi = scale.p(scale.top) / base - 1;
-  const step = niceStep(((hi - lo) * gap) / (scale.bottom - scale.top), 4);
+export function percentTicks(scale, gap, base, y0 = scale.bottom, y1 = scale.top) {
+  const lo = scale.p(y0) / base - 1, hi = scale.p(y1) / base - 1;
+  if (!(y0 > y1)) return [];
+  const step = niceStep(((hi - lo) * gap) / (y0 - y1), 4);
   const out = [];
   for (const r of linearTicks(lo, hi, step)) {
     const p = base * (1 + r);
@@ -393,7 +395,10 @@ function weigh(a, b, intraday) {
   return b.M % 30 === 0 ? 22 : b.M % 15 === 0 ? 21 : b.M % 5 === 0 ? 20 : 10;
 }
 
-/** 从大边界到小边界依次放刻度，和已放的不足 minGap 根就跳过。结果只取决于数据，平移时不闪动 */
+/**
+ * 从大边界到小边界依次放刻度，和已放的不足 minGap 根就跳过。
+ * 同一级（年、月、周……）自己都放不全时不再用更细的一级补空，间隔才整齐。结果只取决于数据，平移时不闪动
+ */
 export function pickTicks(weights, minGap) {
   const levels = new Map();
   weights.forEach((w, i) => {
@@ -401,8 +406,20 @@ export function pickTicks(weights, minGap) {
     if (!levels.has(w)) levels.set(w, []);
     levels.get(w).push(i);
   });
+  // 隔年放得下就用双数年，逢五的年份不优先
+  const years = weights.flatMap((w, i) => (w >= 60 ? [i] : []));
+  if (levels.has(62) && ((years.at(-1) - years[0]) / (years.length - 1)) * 2 >= minGap) {
+    levels.set(60, [...(levels.get(60) ?? []), ...levels.get(62)].sort((a, b) => a - b));
+    levels.delete(62);
+  }
   let placed = [];
+  let family = 0, crowded = false;
   for (const w of [...levels.keys()].sort((a, b) => b - a)) {
+    const kin = Math.floor(w / 10);
+    if (kin !== family) {
+      if (crowded) break;
+      family = kin;
+    }
     const merged = [];
     let k = 0;
     for (const i of levels.get(w)) {
@@ -410,6 +427,7 @@ export function pickTicks(weights, minGap) {
       const prev = merged.length ? merged[merged.length - 1] : -Infinity;
       const next = k < placed.length ? placed[k] : Infinity;
       if (i - prev >= minGap && next - i >= minGap) merged.push(i);
+      else if ([prev, next].some((j) => Math.abs(i - j) < minGap && Math.floor(weights[j] / 10) === kin)) crowded = true;
     }
     while (k < placed.length) merged.push(placed[k++]);
     placed = merged;
@@ -441,10 +459,16 @@ export function spanText(ms, interval) {
   return min % 60 ? `${Math.floor(min / 60)} 小时 ${min % 60} 分` : `${min / 60} 小时`;
 }
 
+/** 大数：1.23万、4.56亿；trim 时去掉末尾的 0，给刻度用 */
+export function bigNumber(v, trim, dp = 2) {
+  const s = fmt.compact(v, dp).replace(' ', '');
+  return trim ? s.replace(/(\.\d*?)0+(?=\D|$)/, '$1').replace(/\.(?=\D|$)/, '') : s;
+}
+
 /** 指标数值的显示精度取决于画面里的变化幅度 */
-export function valueFormat(lo, hi) {
+export function valueFormat(lo, hi, tight) {
   const size = Math.max(Math.abs(lo), Math.abs(hi));
-  if (size >= 1e5) return (v) => fmt.compact(v).replace(' ', '');
+  if (size >= 1e5) return (v) => bigNumber(v, false, tight ? 1 : 2);
   const span = hi - lo;
   const dp = span > 0 ? clamp(2 - Math.floor(Math.log10(span)), 2, 6) : 2;
   return (v) => fmt.num(v, size >= 1000 ? 2 : dp);

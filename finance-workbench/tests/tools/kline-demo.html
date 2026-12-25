@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K 线图检查页</title>
+<link rel="stylesheet" href="../../css/tokens.css">
+<link rel="stylesheet" href="../../css/kline.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px 16px 60px; background: var(--bg); color: var(--ink); font: 14px/1.6 var(--sans); }
+  h1 { margin: 0 0 8px; font: 600 20px var(--serif); }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; align-items: center; }
+  .bar button, .bar select { height: 30px; padding: 0 9px; font: 13px var(--sans); color: var(--ink); background: var(--raised); border: 1px solid var(--rule); border-radius: 3px; }
+  .bar button[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); }
+  .bar svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
+  .minis b { font-weight: 500; font-size: 13px; color: var(--ink-2); }
+  pre { white-space: pre-wrap; font-size: 12px; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<h1>K 线图检查页（模拟数据）</h1>
+<div id="app"></div>
+<script type="module">
+import { html, render, useEffect, useMemo, useRef, useState } from '../../js/vendor/preact.js';
+import { KLine, TOOLS } from '../../js/charts/kline.js';
+
+/* ---------- 模拟行情 ---------- */
+const DAY = 86400000;
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function make(n, { seed = 7, start = 20, vol = 0.018, step = DAY, end = Date.UTC(2026, 11, 25), dp = 2 } = {}) {
+  const r = rng(seed);
+  const g = () => (r() + r() + r() + r() - 2) * 1.2;
+  let c = start, drift = 0;
+  return Array.from({ length: n }, (_, i) => {
+    drift = drift * 0.95 + g() * 0.0016;
+    const o = c * (1 + g() * vol * 0.25);
+    c = Math.max(0.05, o * (1 + drift + g() * vol));
+    const h = Math.max(o, c) * (1 + Math.abs(g()) * vol * 0.4), l = Math.min(o, c) * (1 - Math.abs(g()) * vol * 0.4);
+    const f = (x) => +x.toFixed(dp);
+    return { t: end - (n - 1 - i) * step, o: f(o), h: f(h), l: f(l), c: f(c), v: Math.round(1e6 * (0.5 + r()) * (1 + Math.abs(c / o - 1) * 40)) };
+  });
+}
+const SETS = {
+  日线: () => ({ bars: make(600), interval: '1d' }),
+  '5 分钟': () => ({ bars: make(500, { seed: 11, vol: 0.003, step: 300000, end: Date.UTC(2026, 11, 25, 6, 30) }), interval: '5m' }),
+  月线: () => ({ bars: make(120, { seed: 5, vol: 0.06 }).map((b, i) => ({ ...b, t: Date.UTC(2017, i, 1) })), interval: '1mo' }),
+  一万根: () => ({ bars: make(10000, { seed: 3, vol: 0.012, start: 3000 }), interval: '1d' }),
+  外汇: () => ({ bars: make(300, { seed: 9, start: 7.1, vol: 0.002, dp: 4 }).map((b) => ({ ...b, v: 0 })), interval: '1d', dp: 4 }),
+  没有数据: () => ({ bars: [], interval: '1d' }),
+  一根: () => ({ bars: make(1), interval: '1d' }),
+  两根: () => ({ bars: make(2), interval: '1d' }),
+  一字板: () => ({ bars: make(60).map((b) => ({ ...b, o: 10, h: 10, l: 10, c: 10 })), interval: '1d' }),
+  有缺失: () => ({ bars: make(120).map((b, i) => (i % 9 === 4 ? { ...b, o: NaN, h: NaN, l: NaN, c: NaN, v: NaN } : b)), interval: '1d' }),
+};
+const other = make(600, { seed: 21, start: 88 }), other2 = make(600, { seed: 33, start: 5 });
+const COMPARE = [other, other2].map((s, i) => ({ name: ['示例指数', '示例 ETF'][i], color: `var(--c${i + 1})`, points: s.map((b) => ({ t: b.t, v: b.c })) }));
+
+function App() {
+  const q = new URLSearchParams(location.search);
+  const [set, setSet] = useState(q.get('set') ?? '日线');
+  const [type, setType] = useState(q.get('type') ?? 'candle');
+  const [flags, setFlags] = useState(() => Object.fromEntries((q.get('on') ?? '均线,MACD').split(',').map((k) => [k, true])));
+  const [tool, setTool] = useState(null);
+  const [drawings, setDrawings] = useState([]);
+  const [price, setPrice] = useState(null);
+  const [data, setData] = useState(() => SETS[set]());
+  const [mounted, setMounted] = useState(true);
+  const [log, setLog] = useState('');
+  const api = useRef();
+  useEffect(() => { setData(SETS[set]()); setPrice(null); }, [set]);
+  // 模拟跳价：改末根，或追加一根
+  const tick = (add) => setData((d) => {
+    const bars = d.bars.slice();
+    const b = bars.at(-1), c = +(b.c * (1 + (Math.random() - 0.48) * 0.01)).toFixed(2);
+    if (add) bars.push({ t: b.t + (bars.length > 1 ? b.t - bars.at(-2).t : DAY), o: b.c, h: Math.max(b.c, c), l: Math.min(b.c, c), c, v: 4e5 });
+    else bars[bars.length - 1] = { ...b, c, h: Math.max(b.h, c), l: Math.min(b.l, c), v: b.v + 1000 };
+    return { ...d, bars };
+  });
+  const last = data.bars.at(-1)?.c;
+  const at = (k) => data.bars[data.bars.length - k];
+  const overlays = useMemo(() => [
+    flags.均线 && { key: 'ma', params: {} }, flags.布林 && { key: 'boll' }, flags.一目 && { key: 'ichimoku' }, flags.SAR && { key: 'sar' }, flags.超级趋势 && { key: 'supertrend' },
+  ].filter(Boolean), [flags]);
+  const panes = ['MACD', 'KDJ', 'RSI', 'CCI'].filter((k) => flags[k]).map((k) => ({ key: k.toLowerCase() }));
+  const marks = flags.买卖点 && data.bars.length > 80 ? [
+    { t: at(70).t, price: at(70).c, kind: 'buy', text: '100 股' }, { t: at(70).t, price: at(70).l, kind: 'buy', text: '加 50 股' },
+    { t: at(48).t, price: at(48).c, kind: 'sell', text: '全部卖出' }, { t: at(30).t, price: at(30).c, kind: 'note', text: '财报日' },
+    { t: at(21).t, price: at(21).c, kind: 'buy', text: '200 股' }, { t: at(20).t, price: at(20).c, kind: 'sell', text: '100 股' },
+  ] : [];
+  const lines = flags.价格线 && last ? [
+    { id: 'cost', price: last * 0.985, label: '持仓成本', tone: 'mute' },
+    { id: 'order', price: price ?? last * 1.03, label: '委托价', tone: 'teal', onDrag: (p, done) => { setPrice(p); setLog(`委托价 ${p}${done ? ' 完成' : ''}`); } },
+    { id: 'stop', price: last * 0.97, label: '止损', tone: 'warn', onDrag: () => {} },
+    { id: 'far', price: last * 3, label: '远处', tone: 'c3', onDrag: () => {} },
+  ] : [];
+  window.demo = { api, tick, setTool, setDrawings, setSet, setType, setFlags, setMounted, get drawings() { return drawings; }, get price() { return price; }, get tool() { return tool; }, get data() { return data; } };
+  const toggle = (k) => setFlags((f) => ({ ...f, [k]: !f[k] }));
+  const Btn = ({ on, children, ...rest }) => html`<button type="button" aria-pressed=${!!on} ...${rest}>${children}</button>`;
+  return html`
+    <div class="bar">
+      <select value=${set} onChange=${(e) => setSet(e.currentTarget.value)}>${Object.keys(SETS).map((k) => html`<option key=${k}>${k}</option>`)}</select>
+      ${['candle', 'hollow', 'ohlc', 'line', 'area', 'ha'].map((k) => html`<${Btn} key=${k} on=${type === k} onClick=${() => setType(k)}>${k}<//>`)}
+    </div>
+    <div class="bar">${['均线', '布林', '一目', 'SAR', '超级趋势', 'MACD', 'KDJ', 'RSI', 'CCI', '对数', '对比', '买卖点', '价格线', '磁吸'].map((k) => html`<${Btn} key=${k} on=${flags[k]} onClick=${() => toggle(k)}>${k}<//>`)}
+      <${Btn} onClick=${() => tick(false)}>跳价<//><${Btn} onClick=${() => tick(true)}>新增一根<//>
+    </div>
+    <div class="bar">${TOOLS.map((t) => html`<${Btn} key=${t.key} on=${tool === t.key} title=${t.name} onClick=${() => setTool(tool === t.key ? null : t.key)}><svg viewBox="0 0 24 24" width="18" height="18"><path d=${t.path} /></svg><//>`)}</div>
+    ${mounted && html`<${KLine} ...${data} name="示例科技" type=${type} overlays=${overlays} panes=${panes} marks=${marks} lines=${lines} compare=${flags.对比 ? COMPARE : []} log=${!!flags.对数}
+      height=${+(q.get('h') ?? 520)} magnet=${!!flags.磁吸} tool=${tool} drawings=${drawings} onDrawings=${setDrawings} onToolDone=${() => setTool(null)}
+      onHover=${(h) => { window.lastHover = h; }} apiRef=${api} />`}
+    <div class="minis">${[['小图：蜡烛', 'candle', 140], ['小图：面积', 'area', 120], ['小图：RSI', 'line', 180]].map(([name, kind, h]) => html`<div key=${name}><b>${name}</b><${KLine} bars=${other} type=${kind} height=${h} compact panes=${name.includes('RSI') ? [{ key: 'rsi' }] : []} /></div>`)}</div>
+    <pre>${log}</pre>`;
+}
+render(html`<${App} />`, document.getElementById('app'));
+</script>
+</body>
+</html>

@@ -1,5 +1,8 @@
 """生成技术指标的对照值：ind-bars.json（样本 K 线）和 ind-golden.json（参考结果）。
 
+为了控制体积，ind-golden.json 只存抽样下标 at 上的值，另记每条序列的首个有效下标 first；
+tail 是 TA-Lib 默认起步口径在末根的值，用来检验不同起步方式会收敛到一起。
+
 用法：python gen_ind.py    依赖 numpy、pandas、TA-Lib。
 TA-Lib 有的直接取 TA-Lib；口径不同的（EMA 以首值起步、KDJ 初值 50、MACD 柱 ×2 等）用 pandas 按公式另写一遍，
 写法刻意与 js/lib/indicators.js 不同，避免两边犯同一个错。
@@ -138,19 +141,16 @@ def golden(df):
     g["wr14"] = np.where(span == 0, 50, -talib.WILLR(h, l, c, 14))
     flow = (tp * V).where(tp.diff() != 0, 0).rolling(14).sum()
     g["mfi14"] = np.where(flow == 0, 50, talib.MFI(h, l, c, v, 14))
-    # 首值起步的 EMA 系列；另存 TA-Lib 默认（均值起步）的结果，用来检验两种起步随根数收敛
+    # 首值起步的 EMA 系列：递推用 TA-Lib，并与 pandas 的写法互相核对
     e = lambda x, n: ema_talib(x, n)
+    np.testing.assert_allclose(e(C, 12), ema_ref(C, 12), rtol=1e-12)
     g["ema12"] = e(C, 12)
     g["dema20"] = 2 * e(C, 20) - e(e(C, 20), 20)
     g["tema10"] = 3 * e(C, 10) - 3 * e(e(C, 10), 10) + e(e(e(C, 10), 10), 10)
     triple = e(e(e(C, 12), 12), 12)
     g["trix12"] = triple / triple.shift() - 1
-    g["ta_ema12"], g["ta_dema20"] = talib.EMA(c, 12), talib.DEMA(c, 20)
-    g["ta_tema10"], g["ta_trix12"] = talib.TEMA(c, 10), talib.TRIX(c, 12) / 100
 
     # —— pandas 按公式另写 ——
-    g["ema12_pd"] = ema_ref(C, 12)
-    g["rma14_pd"] = pd.concat([pd.Series([np.nan] * 13 + [C[:14].mean()]), C[14:]]).ewm(alpha=1 / 14, adjust=False).mean().to_numpy()
     g["hma16"] = wma_ref(2 * wma_ref(C, 8) - wma_ref(C, 16), 4)
     dif = C.ewm(span=12, adjust=False).mean() - C.ewm(span=26, adjust=False).mean()
     dea = dif.ewm(span=9, adjust=False).mean()
@@ -207,12 +207,26 @@ def golden(df):
     return g
 
 
-def clean(x):
-    return [None if not np.isfinite(a) else float(f"{a:.12g}") for a in np.asarray(x, float)]
+def clean(x, digits=12):
+    return [None if not np.isfinite(a) else float(f"{a:.{digits}g}") for a in np.asarray(x, float)]
+
+
+def sampled(g):
+    """每 5 根取一个；特殊行情段（横盘、跳空、一字板、零成交）逐根取。"""
+    special = [*range(28, 34), *range(58, 63), *range(98, 123), *range(149, 153), *range(179, 184), *range(204, 208), N - 1]
+    at = sorted({*range(0, N, 5), *special})
+    series = {}
+    for key, s in g.items():
+        s = np.asarray(s, float)
+        series[key] = dict(first=int(np.flatnonzero(np.isfinite(s))[0]), v=clean(s[at], 10))
+    return at, series
 
 
 if __name__ == "__main__":
     bars = make_bars()
     dump = lambda name, obj: (HERE / name).write_text(json.dumps(obj, separators=(",", ":")) + "\n")
     dump("ind-bars.json", {k: [int(a) for a in bars[k]] if k in "tv" else clean(bars[k]) for k in "tohlcv"})
-    dump("ind-golden.json", {k: clean(s) for k, s in golden(bars).items()})
+    at, series = sampled(golden(bars))
+    c = bars.c.to_numpy(float)
+    tail = dict(ema12=talib.EMA(c, 12), dema20=talib.DEMA(c, 20), tema10=talib.TEMA(c, 10), trix12=talib.TRIX(c, 12) / 100)
+    dump("ind-golden.json", dict(at=at, tail={k: float(f"{s[-1]:.12g}") for k, s in tail.items()}, series=series))

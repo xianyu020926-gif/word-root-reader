@@ -1,1 +1,60 @@
 /* K 线（由 charts/kline.js 使用） */
+.kl { position: relative; width: 100%; min-width: 0; font-family: var(--sans); }
+
+/* 画布层：竖向滑动留给页面滚动，横向由图表处理 */
+.kl-stage {
+  position: absolute; inset: 0; overflow: hidden; outline: none;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.kl-stage.kl-grab { touch-action: none; }
+.kl-stage.kl-keys:focus { outline: 2px solid var(--teal); outline-offset: -2px; }
+.kl-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.kl-probe { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+.kl-probe i { transition: none; }
+
+/* 触屏上可直接拖的区域：分隔条中段、价格线抓手 */
+.kl-hots { display: none; }
+.kl-hot { position: absolute; touch-action: none; }
+@media (any-pointer: coarse) {
+  .kl-hots { display: block; }
+  .kl-hot.sep::after { content: ""; position: absolute; left: 16px; right: 16px; top: 10px; height: 4px; border-radius: 2px; background: var(--rule); }
+}
+
+.kl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 选中画线后的工具条 */
+.kl-bar {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; padding: 3px; max-width: calc(100% - 8px);
+  background: var(--raised); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.kl-bar button, .kl-latest {
+  display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: 0; border-radius: var(--radius); background: none; color: var(--ink-2); cursor: pointer;
+}
+.kl-bar button:hover { background: var(--sunken); color: var(--ink); }
+.kl-bar button:focus-visible, .kl-latest:focus-visible, .kl-hint button:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.kl-bar svg, .kl-latest svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.kl-dot::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--dot); }
+.kl-dot[aria-pressed="true"]::before { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--dot); }
+.kl-w { width: 16px; background: currentColor; }
+
+.kl-latest { position: absolute; width: 34px; height: 34px; background: var(--raised); border: 1px solid var(--rule); }
+.kl-latest:hover { color: var(--teal); border-color: var(--teal-line); }
+
+.kl-hint {
+  position: absolute; left: 8px; bottom: 34px; display: flex; align-items: center; gap: 10px; padding: 0 0 0 10px;
+  font-size: var(--fs-0); color: var(--ink); background: var(--raised); border: 1px solid var(--teal-line); border-radius: var(--radius);
+}
+.kl-hint button { height: 30px; padding: 0 10px; border: 0; background: none; color: var(--teal); font: inherit; cursor: pointer; }
+
+.kl-edit {
+  position: absolute; width: 220px; height: 36px; padding: 0 10px; font: 14px var(--sans); color: var(--ink);
+  background: var(--raised); border: 1px solid var(--teal); border-radius: var(--radius); outline: none; box-shadow: var(--shadow);
+}
+
+@media (pointer: coarse) {
+  .kl-bar button { flex: 0 1 40px; height: 40px; }
+  .kl-latest { width: 40px; height: 40px; }
+  .kl-hint button { height: 40px; }
+  .kl-edit { height: 44px; font-size: 16px; }
+}

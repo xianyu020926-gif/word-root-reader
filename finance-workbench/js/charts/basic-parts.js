@@ -27,7 +27,7 @@ export function measure(text, size = 12, weight = 400) {
   return w;
 }
 
-/** 元素内容区尺寸，随容器变化更新；未知时为 0。容器被隐藏时保留上次的值 */
+/** 元素内容区尺寸，随容器变化更新；未知时为 0。容器被隐藏时保留上次的值，网页字体到位后重量一次 */
 export function useBox(ref) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -43,14 +43,18 @@ export function useBox(ref) {
       const h = Math.floor(el.clientHeight);
       if (w > 0) setBox((b) => (b.w === w && b.h === h ? b : { w, h }));
     };
+    const refit = () => {
+      widths.clear();
+      setBox((b) => ({ ...b }));
+    };
     read();
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', read);
-      return () => window.removeEventListener('resize', read);
-    }
     const ro = new ResizeObserver(read);
     ro.observe(el);
-    return () => ro.disconnect();
+    document.fonts?.addEventListener?.('loadingdone', refit);
+    return () => {
+      ro.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', refit);
+    };
   }, []);
   return box;
 }
@@ -118,9 +122,9 @@ function DataTable({ head, rows, note }) {
 
 /**
  * 图表外框。height 是整张图的总高（含图例和横轴），宽度测出来之前就占好位。
- * auto(w) 给出时改为内容决定高度。children 是 (w, h) => vnode。
+ * auto(w) 给出时改为内容决定高度。foot 是图下方的说明（占比条的图例）。children 是 (w, h) => vnode。
  */
-export function Frame({ kind, height = 260, auto, legend, tableOf, toggle, empty, children }) {
+export function Frame({ kind, height = 260, auto, legend, foot, tableOf, toggle, empty, children }) {
   const body = useRef(null);
   const { w, h } = useBox(body);
   const [wantTable, setWantTable] = useState(false);
@@ -139,7 +143,7 @@ export function Frame({ kind, height = 260, auto, legend, tableOf, toggle, empty
   return html`
     <figure class=${`ch ch-${kind}${auto ? ' is-auto' : ''}${asTable ? ' is-table' : ''}`} style=${auto ? undefined : `min-height:${total}px`}>
       ${(legend || canTable) && html`
-        <div class="ch-head">
+        <div class=${`ch-head${legend && !asTable ? '' : ' is-bare'}`}>
           ${!asTable && legend}
           ${canTable && html`
             <button type="button" class="ch-toggle" aria-pressed=${asTable} aria-label=${asTable ? '切换到图表' : '切换到表格'}
@@ -148,6 +152,7 @@ export function Frame({ kind, height = 260, auto, legend, tableOf, toggle, empty
             </button>`}
         </div>`}
       <div class="ch-body" ref=${body} style=${bodyStyle}>${content}</div>
+      ${!asTable && foot}
     </figure>`;
 }
 
@@ -155,6 +160,7 @@ export function Frame({ kind, height = 260, auto, legend, tableOf, toggle, empty
 
 function Tip({ host, x, y, touch, title, rows = [], note }) {
   const ref = useRef(null);
+  const keyed = rows.some((r) => r.color);
   useLayoutEffect(() => {
     const el = ref.current;
     const box = host.current?.getBoundingClientRect();
@@ -172,10 +178,10 @@ function Tip({ host, x, y, touch, title, rows = [], note }) {
     <div class="ch-tip" ref=${ref} aria-hidden="true">
       ${title && html`<div class="ch-tip-title">${title}</div>`}
       ${rows.length > 0 && html`
-        <div class="ch-tip-rows">
+        <div class=${`ch-tip-rows${keyed ? '' : ' no-key'}`}>
           ${rows.map((r, i) => html`
             <div key=${i}>
-              ${r.color ? html`<${Key} kind=${r.kind ?? 'line'} color=${r.color} />` : html`<i></i>`}
+              ${r.color ? html`<${Key} kind=${r.kind ?? 'line'} color=${r.color} />` : keyed && html`<i></i>`}
               <b>${r.value}</b>
               <span>${r.name}</span>
             </div>`)}
@@ -184,7 +190,8 @@ function Tip({ host, x, y, touch, title, rows = [], note }) {
     </div>`;
 }
 
-const tipText = (t) => [t.title, ...(t.rows ?? []).map((r) => `${r.name ? `${r.name} ` : ''}${r.value}`), t.note].filter(Boolean).join('，');
+/** 键盘操作时朗读的文字：名称在前、数值在后；"3 个，占 1%"这种语序由 say 直接给出 */
+const tipText = (t) => [t.title, ...(t.rows ?? []).map((r) => r.say ?? [r.name, r.value].filter(Boolean).join(' ')), t.note].filter(Boolean).join('，');
 
 /* ---------- 绘图区：指针、触屏、键盘 ---------- */
 

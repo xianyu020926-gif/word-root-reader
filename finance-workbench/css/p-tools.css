@@ -1,1 +1,7 @@
-/* tools 页面组 */
+/* 数据中心 */
+.dt-drop { display: grid; place-items: center; min-height: 96px; padding: 16px; border: 1px dashed var(--ink-3); border-radius: var(--radius); text-align: center; cursor: pointer; }
+.dt-drop:hover, .dt-drop.on { border-color: var(--teal); background: var(--teal-wash); }
+.dt-drop input, .dt-file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.dt-drop:focus-within, .dt-file:focus-within { outline: 2px solid var(--teal); outline-offset: 2px; }
+.dt-drop small { color: var(--ink-3); }
+.dt-file { position: relative; }

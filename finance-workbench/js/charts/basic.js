@@ -4,9 +4,10 @@
 
 import { html, useRef } from '../vendor/preact.js';
 import {
-  BEIJING, areaPath, autoNum, bandPath, clamp, colorAt, columnPath, dateText, ellipsis, extent, linePath, logDomain,
-  makeBins, mentions, nearestIndex, neighbor, niceDomain, niceTicks, parseDay, placeLabels, quantileSorted, rampColor,
-  rowPath, scaleLinear, scaleLog, segments, thinLabels, timeText, timeTicks, toNum, treemapLayout, withSign, wrapText,
+  BEIJING, areaPath, autoNum, bandPath, clamp, colorAt, columnPath, dateText, ellipsis, extent, honestLabels, linePath,
+  logDomain, makeBins, mentions, nearestIndex, neighbor, niceCeil, niceDomain, niceTicks, parseDay, pieces, placeLabels,
+  quantileSorted, rampColor, rowPath, scaleLinear, scaleLog, segments, thinLabels, timeText, timeTicks, toNum,
+  treemapLayout, withSign, wrapText,
 } from './basic-math.js';
 import {
   Frame, Key, Legend, Plot, ScaleLegend, axisLabels, crisp, measure, pickRows, useWidth, xAxis, yAxis,
@@ -23,35 +24,53 @@ const toneColor = (t) => TONES[t] ?? 'var(--ink-2)';
 
 const overlaps = (a, b, gap = 2) => a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.y0 < b.y1 + gap && b.y0 < a.y1 + gap;
 
-/** 数值轴：刻度个数随像素长度变，标签重复时自动减少刻度 */
+/** 数值轴：刻度个数随像素长度变；格式函数会把刻度写重复或写走样时，换更疏的步长 */
 function valueAxis(lo, hi, px, { log, fmt, integer } = {}) {
   for (let most = clamp(Math.floor(px / 42) + 1, 3, 6); ; most--) {
     const dom = log ? logDomain(lo, hi, most) : niceDomain(lo, hi, most, integer);
-    const labels = axisLabels(dom.ticks, fmt);
-    if (most > 3 && new Set(labels).size < labels.length) continue;
+    const labels = axisLabels(dom.ticks, fmt ?? (log ? autoNum : undefined));
+    if (most > 3 && !(log ? new Set(labels).size === labels.length : honestLabels(labels))) continue;
     const seen = new Set();
     const unique = labels.map((t) => (seen.has(t) ? '' : (seen.add(t), t)));
     return { ...dom, labels: unique, width: Math.ceil(Math.max(0, ...unique.map((t) => measure(t)))) };
   }
 }
 
-/** 竖线和区间的标签：排在绘图区上方的条里，左右都放不下就换行，最多三行 */
+/**
+ * 竖线和区间的标签：排在绘图区上方的条里，最多三行。
+ * 在"左侧/右侧 × 第几行"里找用行最少的一组；文字之间不能相碰，也不能被别的竖线穿过，实在放不下的不写。
+ */
 function topLabels(items, lo, hi) {
-  const rows = [[], [], []];
-  const spots = items.map((d) => {
+  const order = items.map((_, i) => i).sort((a, b) => items[a].x - items[b].x);
+  const options = items.map((d) => {
     const w = measure(d.text);
     const wide = d.x2 !== undefined && d.x2 - d.x >= w + 8;
+    const line = d.x2 === undefined ? d.x : NaN;
     const starts = wide ? [(d.x + d.x2 - w) / 2] : [d.x + 5, d.x - 5 - w];
-    for (let r = 0; r < 3; r++) {
-      for (const x of starts) {
-        if (x < lo || x + w > hi || rows[r].some((o) => x < o.x1 + 10 && o.x0 < x + w + 10)) continue;
-        rows[r].push({ x0: x, x1: x + w });
-        return { x, row: r, text: d.text };
-      }
-    }
-    return null;
+    return starts.flatMap((x, side) => (x < lo || x + w > hi ? [] : [0, 1, 2].map((row) => ({ x, w, row, line, cost: row * 3 + side * 0.5 }))))
+      .sort((a, b) => a.cost - b.cost);
   });
-  return { spots, rows: Math.max(0, ...spots.map((s) => (s ? s.row + 1 : 0))) };
+  const cuts = (l, t) => l.row <= t.row && l.line > t.x - 3 && l.line < t.x + t.w + 3;
+  const clash = (a, b) => (a.row === b.row && a.x < b.x + b.w + 10 && b.x < a.x + a.w + 10) || cuts(a, b) || cuts(b, a);
+  let best = null;
+  let budget = 3000;
+  const walk = (k, picked, cost) => {
+    if ((best && cost >= best.cost) || budget-- < 0) return;
+    if (k === order.length) {
+      best = { cost, picked };
+      return;
+    }
+    for (const o of options[order[k]]) {
+      if (!picked.some((p) => p && clash(p, o))) walk(k + 1, [...picked, o], cost + o.cost);
+    }
+    walk(k + 1, [...picked, null], cost + 50);
+  };
+  walk(0, [], 0);
+  const spots = items.map(() => null);
+  best?.picked.forEach((o, k) => {
+    if (o) spots[order[k]] = { x: o.x, row: o.row, text: items[order[k]].text };
+  });
+  return { spots, rows: Math.max(0, ...spots.map((t) => (t ? t.row + 1 : 0))) };
 }
 
 /* ================= 折线图 / 扇形图 ================= */
@@ -130,11 +149,14 @@ function xMarks(d, sx, x0, x1, w) {
   }
   const [a, b] = [pos[0], pos[n - 1]];
   const whole = type === 'num' && pos.every(Number.isInteger);
-  for (let most = clamp(Math.floor((x1 - x0) / 64), 2, 10); most >= 2; most--) {
+  // 首尾标签与绘图区两端对齐，不伸到纵轴刻度下面
+  const lo = x0 - 4;
+  for (let most = clamp(Math.floor((x1 - x0) / 56), 2, 10); most >= 2; most--) {
     let ticks;
     if (type === 'num') {
       const at = niceTicks(a, b, most, whole);
       const labels = d.custom ? axisLabels(at, d.onTick) : likeYears(pos) ? at.map(String) : axisLabels(at);
+      if (most > 3 && !honestLabels(labels)) continue;
       ticks = at.map((t, i) => ({ t, label: labels[i], major: false }));
     } else {
       ticks = timeTicks(a, b, most, type === 'time' ? { offset: BEIJING } : { minUnit: 'day' }).ticks;
@@ -142,12 +164,12 @@ function xMarks(d, sx, x0, x1, w) {
     }
     ticks = ticks.filter((t, i) => i === 0 || t.label !== ticks[i - 1].label);
     if (ticks.length < 2) break;
-    const centers = placeLabels(ticks.map((t) => ({ x: sx(t.t), w: measure(t.label) })), 0, w, 16);
+    const centers = placeLabels(ticks.map((t) => ({ x: sx(t.t), w: measure(t.label) })), lo, w, 16);
     if (centers) return ticks.map((t, i) => ({ x: centers[i], at: sx(t.t), text: t.label, major: t.major }));
   }
   const ends = n > 1 ? [0, n - 1] : [0];
   const items = ends.map((i) => ({ x: sx(pos[i]), w: measure(d.full(i)), i }));
-  const centers = placeLabels(items, 0, w, 16);
+  const centers = placeLabels(items, n > 1 ? lo : 0, w, 16);
   const used = centers ? items : items.slice(-1);
   return used.map((m, k) => ({ x: centers ? centers[k] : clamp(m.x, m.w / 2, w - m.w / 2), at: m.x, text: d.full(m.i) }));
 }
@@ -242,8 +264,8 @@ function endLabels(d, sy, w) {
   return width > Math.min(120, w * 0.2) ? null : { items, width };
 }
 
-/** 横向参考线的标签：在右上、右下、左上、左下里挑压住数据最少的位置 */
-function refSpots(refs, g, fmt) {
+/** 横向参考线和纵向区间的标签：在左右、上下几个位置里挑压住数据最少的 */
+function sideLabels(g, fmt) {
   const placed = [];
   const crowd = (b) => {
     let hits = 0;
@@ -257,28 +279,37 @@ function refSpots(refs, g, fmt) {
     }
     return hits / Math.max(1, g.lines.length);
   };
-  return refs.map((r) => {
-    const y = g.sy(r.y);
-    if (!Number.isFinite(y)) return null;
-    const text = refText(r, r.y, fmt);
+  const place = (text, spots) => {
     const w = measure(text);
-    const spots = [[g.x1 - w, y - 17], [g.x1 - w, y + 4], [g.x0 + 6, y - 17], [g.x0 + 6, y + 4]].map(([x, top], k) => {
-      const b = { x0: x, x1: x + w, y0: top, y1: top + 13 };
+    const best = spots(w).map(([x, y], k) => {
+      const b = { x0: x, x1: x + w, y0: y, y1: y + 13 };
       const out = b.y0 < g.y0 - 8 || b.y1 > g.y1;
       return { ...b, cost: Math.min(crowd(b), 8) + (placed.some((o) => overlaps(o, b)) ? 100 : 0) + (out ? 50 : 0) + k * 0.4 };
-    });
-    const best = spots.reduce((a, b) => (b.cost < a.cost ? b : a));
+    }).reduce((a, b) => (b.cost < a.cost ? b : a));
     placed.push(best);
-    return { y, text, x: best.x0, ty: best.y0 + 10.5 };
+    return { text, x: best.x0, y: best.y0 + 10.5 };
+  };
+  const bands = g.yBands.map((b) => {
+    const [top, bottom] = [g.sy(Math.min(b.hi, g.axis.hi)), g.sy(Math.max(b.lo, g.axis.lo))];
+    if (!(bottom > top)) return null;
+    const at = (w) => [[g.x0 + 6, top + 3], [g.x1 - w - 6, top + 3], [g.x0 + 6, bottom - 16], [g.x1 - w - 6, bottom - 16]];
+    return { top, bottom, label: b.label && place(b.label, at) };
   });
+  const refs = g.yRefs.map((r) => {
+    const y = g.sy(r.y);
+    if (!Number.isFinite(y)) return null;
+    const at = (w) => [[g.x1 - w, y - 17], [g.x1 - w, y + 4], [g.x0 + 6, y - 17], [g.x0 + 6, y + 4]];
+    return { y, label: place(refText(r, r.y, fmt), at) };
+  });
+  return { bands, refs };
 }
 
 /** 买卖等标注：up/buy 在点下方画正三角，down/sell 在点上方画倒三角，其余画圆点 */
 function markShape(m, x, y, small) {
-  const s = small ? 3.5 : 5;
+  const s = small ? 4.5 : 6.5;
   const fill = `fill:${toneColor(m.tone)}`;
-  if (m.tone === 'up' || m.tone === 'buy') return html`<path class="ch-dot" style=${fill} d=${`M${x},${y + 5}l${s},${s * 1.7}h${-2 * s}z`} />`;
-  if (m.tone === 'down' || m.tone === 'sell') return html`<path class="ch-dot" style=${fill} d=${`M${x},${y - 5}l${s},${-s * 1.7}h${-2 * s}z`} />`;
+  if (m.tone === 'up' || m.tone === 'buy') return html`<path class="ch-dot" style=${fill} d=${`M${x},${y + 4}l${s},${s * 1.7}h${-2 * s}z`} />`;
+  if (m.tone === 'down' || m.tone === 'sell') return html`<path class="ch-dot" style=${fill} d=${`M${x},${y - 4}l${s},${-s * 1.7}h${-2 * s}z`} />`;
   return html`<circle class="ch-dot" style=${fill} cx=${x} cy=${y} r=${small ? 3 : 4} />`;
 }
 
@@ -288,7 +319,7 @@ const fanFill = (i, n) => `var(--q${(FAN_STEPS[n] ?? FAN_STEPS[4])[Math.min(i, 3
 function XYPlot({ d, p, w, h, label }) {
   const g = xyLayout(d, p, w, h);
   const { px, x0, x1, y0, y1, sx, sy } = g;
-  const refs = refSpots(g.yRefs, g, p.yFmt);
+  const side = sideLabels(g, p.yFmt);
   const floor = !p.log && g.axis.lo <= 0 && g.axis.hi >= 0 ? sy(0) : y1;
   const paths = g.lines.map((s) => segments(px, s.y));
   const stripTop = y0 - g.top.rows * 16;
@@ -303,8 +334,8 @@ function XYPlot({ d, p, w, h, label }) {
     const wide = measure(text);
     const above = m.tone !== 'up' && m.tone !== 'buy';
     const cx = clamp(x, x0 + wide / 2, w - wide / 2);
-    const off = m.tone === 'down' || m.tone === 'sell' ? 18 : 10;
-    const b = { x0: cx - wide / 2, x1: cx + wide / 2, y0: above ? y - off - 11 : y + 16, y1: above ? y - off + 2 : y + 29 };
+    const off = m.tone === 'down' || m.tone === 'sell' ? 20 : 10;
+    const b = { x0: cx - wide / 2, x1: cx + wide / 2, y0: above ? y - off - 11 : y + 18, y1: above ? y - off + 2 : y + 31 };
     const free = text && g.marks.length <= 40 && b.y0 >= y0 - 10 && b.y1 <= y1 && !labelled.some((o) => overlaps(o, b, 6));
     if (free) labelled.push(b);
     return html`
@@ -317,16 +348,13 @@ function XYPlot({ d, p, w, h, label }) {
   const drawing = html`
     <g>
       ${g.xBands.map((b, k) => html`<rect key=${`xb${k}`} class="ch-band" x=${sx(b.lo)} y=${y0} width=${Math.max(1, sx(b.hi) - sx(b.lo))} height=${y1 - y0} />`)}
-      ${g.yBands.map((b, k) => {
-        const [ya, yb] = [sy(Math.min(b.hi, g.axis.hi)), sy(Math.max(b.lo, g.axis.lo))];
-        return yb > ya && html`<rect key=${`yb${k}`} class="ch-band" x=${x0} y=${ya} width=${x1 - x0} height=${yb - ya} />`;
-      })}
+      ${side.bands.map((b, k) => b && html`<rect key=${`yb${k}`} class="ch-band" x=${x0} y=${b.top} width=${x1 - x0} height=${b.bottom - b.top} />`)}
       ${yAxis({ ticks: g.axis.ticks, labels: g.axis.labels, sy, x0, x1, strong: p.log ? null : 0 })}
       <line class="ch-base" x1=${x0} x2=${x1} y1=${crisp(y1)} y2=${crisp(y1)} />
       ${xAxis({ marks: g.x, y: crisp(y1), tick: d.type !== 'cat' })}
       ${d.fan.map((b, k) => html`<path key=${`f${k}`} style=${`fill:${fanFill(k, d.fan.length)}`} d=${bandPath(px, Array.from(b.lo, (v) => sy(v)), Array.from(b.hi, (v) => sy(v)))} />`)}
       ${g.lines.map((s, k) => s.area && html`<path key=${`a${k}`} class="ch-wash" style=${`fill:${s.color}`} d=${areaPath(paths[k], floor)} />`)}
-      ${refs.map((r, k) => r && html`<line key=${`r${k}`} class="ch-ref" x1=${x0} x2=${x1} y1=${r.y} y2=${r.y} />`)}
+      ${side.refs.map((r, k) => r && html`<line key=${`r${k}`} class="ch-ref" x1=${x0} x2=${x1} y1=${r.y} y2=${r.y} />`)}
       ${g.xRefs.map((r, k) => {
         const row = r.label ? g.top.spots[nBands + g.xRefs.filter((o) => o.label).indexOf(r)]?.row ?? g.top.rows : g.top.rows;
         return html`<line key=${`v${k}`} class="ch-ref" x1=${sx(r.at)} x2=${sx(r.at)} y1=${stripTop + row * 16} y2=${y1} />`;
@@ -336,8 +364,7 @@ function XYPlot({ d, p, w, h, label }) {
       ${g.lines.map((s, k) => paths[k].length === 1 && paths[k][0].length === 2
         && html`<circle key=${`o${k}`} class="ch-dot" style=${`fill:${s.color}`} cx=${paths[k][0][0]} cy=${paths[k][0][1]} r="4" />`)}
       ${marks}
-      ${refs.map((r, k) => r && html`<text key=${`t${k}`} class="ch-t ch-t-2 ch-halo" x=${r.x} y=${r.ty}>${r.text}</text>`)}
-      ${g.yBands.map((b, k) => b.label && html`<text key=${`bt${k}`} class="ch-t ch-halo" x=${x0 + 6} y=${sy(Math.min(b.hi, g.axis.hi)) + 14}>${b.label}</text>`)}
+      ${[...side.refs, ...side.bands].map((r, k) => r?.label && html`<text key=${`t${k}`} class="ch-t ch-t-2 ch-halo" x=${r.label.x} y=${r.label.y}>${r.label.text}</text>`)}
       ${g.top.spots.map(topText)}
       ${g.ends?.items.map((t, k) => html`
         <g key=${`e${k}`}>
@@ -397,7 +424,7 @@ function XYChart({ kind, p, d }) {
       ...d.fan.flatMap((b) => [show(b.lo[i], p.yFmt), show(b.hi[i], p.yFmt)]),
     ]);
     const lines = (p.refs ?? []).filter((r) => r?.label && Number.isFinite(toNum(r.y))).map((r) => refText(r, toNum(r.y), p.yFmt));
-    const first = p.xLabel ?? { date: '日期', time: '时间', num: 'X', cat: '项目' }[d.type];
+    const first = p.xLabel ?? { date: '日期', time: '时间', num: '横轴', cat: '项目' }[d.type];
     return {
       head: [first, ...d.list.map((s) => s.name), ...d.fan.flatMap((b) => [`${b.name} 下沿`, `${b.name} 上沿`])],
       rows,
@@ -443,7 +470,7 @@ export function FanChart(props) {
 
 /* ================= 柱形 ================= */
 
-/** 分类标签：单行放得下就单行，中文名折两行，再不行抽稀。日期、序号类只抽稀不折行 */
+/** 分类标签：单行放得下就单行，中文名折成两到四行，再不行抽稀。日期、序号类只抽稀不折行 */
 function catMarks(labels, centers, slot, w) {
   const room = slot - 6;
   const sizes = labels.map((t) => measure(t));
@@ -454,14 +481,14 @@ function catMarks(labels, centers, slot, w) {
     return list.map((m, k) => ({ ...m, x: c[k] }));
   };
   if (Math.max(...sizes) <= room) return { marks: labels.map((t, i) => as(i, [t])), rows: 1 };
-  const ordered = labels.every((t) => /\d/.test(t));
-  if (!ordered && labels.length <= 40) {
-    const wrapped = labels.map((t) => wrapText(t, room, 2, measure));
-    if (wrapped.every(Boolean)) return { marks: fit(wrapped.map((l, i) => as(i, l))), rows: 2 };
+  const ordered = labels.filter((t) => /^(第|q|fy|[<>≤≥+−-])?\s*\d/i.test(t)).length >= labels.length * 0.8;
+  for (const rows of ordered || labels.length > 40 ? [] : [2, 3, 4]) {
+    const wrapped = labels.map((t) => wrapText(t, slot - 3.5, rows, measure));
+    if (wrapped.every(Boolean)) return { marks: fit(wrapped.map((l, i) => as(i, l))), rows };
   }
   const longest = Math.min(120, w * 0.3);
   const short = labels.map((t) => ellipsis(t, longest, measure));
-  const keep = thinLabels(centers, short.map((t) => measure(t)), 0, w, 10);
+  const keep = thinLabels(centers, short.map((t) => measure(t)), 0, w, 14);
   return { marks: fit(keep.map((i) => as(i, [short[i]]))), rows: 1 };
 }
 
@@ -531,7 +558,7 @@ export function BarChart({ items, horizontal, fmt, height, signed, max, table, a
   const total = horizontal ? Math.max(n * 26 + strip, height ?? Math.min(n, 1e3) * 30 + strip) : height ?? 260;
   const Inner = horizontal ? BarRows : BarColumns;
   return html`
-    <${Frame} kind="bar" height=${empty ? height ?? 200 : total} toggle=${table} empty=${empty} tableOf=${tableOf}>
+    <${Frame} kind=${horizontal ? 'rows' : 'bar'} height=${empty ? height ?? 200 : total} toggle=${table} empty=${empty} tableOf=${tableOf}>
       ${(w, h) => html`<${Inner} ...${{ rows, n, w, h, text, fill, tip, fmt, max: toNum(max), label }} />`}
     <//>`;
 }
@@ -695,7 +722,7 @@ export function Waterfall({ items, fmt, height = 280, signed, table, ariaLabel }
   const empty = !rows.some((d) => Number.isFinite(d.v));
   const text = (d) => (d.total ? show(d.v, fmt) : withSign(show(d.v, fmt), d.v));
   const [plus, minus] = signed ? ['var(--rise)', 'var(--fall)'] : ['var(--c1)', 'var(--c2)'];
-  const fill = (d) => d.color ?? (d.total ? 'var(--ink-2)' : d.v < 0 ? minus : plus);
+  const fill = (d) => d.color ?? (d.total ? 'var(--ink-3)' : d.v < 0 ? minus : plus);
   const tip = (i) => {
     const d = rows[i];
     const out = [{ kind: 'rect', color: fill(d), value: text(d), name: d.total ? '合计' : d.v < 0 ? '减少' : '增加' }];
@@ -706,7 +733,7 @@ export function Waterfall({ items, fmt, height = 280, signed, table, ariaLabel }
     const { rows: body, note } = pickRows(n, false, (i) => [rows[i].label, text(rows[i]), show(rows[i].to, fmt)]);
     return { head: ['项目', '变动', '累计'], rows: body, note };
   };
-  const keys = [{ name: '增加', color: plus, kind: 'rect' }, { name: '减少', color: minus, kind: 'rect' }, { name: '合计', color: 'var(--ink-2)', kind: 'rect' }];
+  const keys = [{ name: '增加', color: plus, kind: 'rect' }, { name: '减少', color: minus, kind: 'rect' }, { name: '合计', color: 'var(--ink-3)', kind: 'rect' }];
   const has = [rows.some((d) => !d.total && d.v > 0), rows.some((d) => !d.total && d.v < 0), rows.some((d) => d.total)];
   const label = [ariaLabel, `瀑布图，${n} 项`, rows.map((d) => `${d.label} ${text(d)}`).join('，')].filter(Boolean).join('。');
   return html`
@@ -757,7 +784,7 @@ export function Histogram({ values, bins, fmt, height = 240, refs, split, colors
   const range = (b) => (b.openLo ? `≤ ${show(b.hi, fmt)}` : b.openHi ? `≥ ${show(b.lo, fmt)}` : `${show(b.lo, fmt)} ~ ${show(b.hi, fmt)}`);
   const share = (b) => `${((b.n / total) * 100).toFixed(1)}%`;
   const fill = (b) => (Number.isFinite(cut) && (b.lo + b.hi) / 2 < cut ? colors[0] : colors[1]);
-  const tip = (i) => ({ title: range(list[i]), rows: [{ kind: 'rect', color: fill(list[i]), value: String(list[i].n), name: `个，占 ${share(list[i])}` }] });
+  const tip = (i) => ({ title: range(list[i]), rows: [{ kind: 'rect', color: fill(list[i]), value: String(list[i].n), name: `个，占 ${share(list[i])}`, say: `${list[i].n} 个，占 ${share(list[i])}` }] });
   const tableOf = () => {
     const { rows, note } = pickRows(list.length, false, (i) => [range(list[i]), String(list[i].n), share(list[i])]);
     return { head: ['区间', '个数', '占比'], rows, note };
@@ -794,7 +821,7 @@ function HistogramPlot({ list, refs, fmt, w, h, fill, tip, label }) {
   for (let most = clamp(Math.floor((x1 - x0) / 64), 2, 10); most >= 1 && !marks.length; most--) {
     const ticks = niceTicks(lo, hi, most);
     const labels = axisLabels(ticks, fmt);
-    const centers = placeLabels(ticks.map((t, i) => ({ x: sx(t), w: measure(labels[i]) })), 0, w, 14);
+    const centers = (most < 3 || honestLabels(labels)) && placeLabels(ticks.map((t, i) => ({ x: sx(t), w: measure(labels[i]) })), 0, w, 14);
     if (centers) marks = ticks.map((t, i) => ({ x: centers[i], at: sx(t), text: labels[i] }));
   }
   const edge = (b) => {
@@ -810,6 +837,10 @@ function HistogramPlot({ list, refs, fmt, w, h, fill, tip, label }) {
       <g>
         ${yAxis({ ticks: g.axis.ticks, labels: g.axis.labels, sy, x0, x1, strong: 0 })}
         ${list.map((b, i) => b.n > 0 && html`<path key=${i} style=${`fill:${fill(b)}`} d=${columnPath(edge(b)[0], edge(b)[1], y1, Math.min(y1 - 1, sy(b.n)), 3)} />`)}
+        ${list.map((b, i) => (b.openLo || b.openHi) && html`
+          <text key=${`o${i}`} class="ch-t ch-t-2 ch-halo" x=${b.openLo ? x0 + 2 : x1 - 1} y=${Math.min(y1 - 1, sy(b.n)) - 6} text-anchor=${b.openLo ? 'start' : 'end'}>
+            ${b.openLo ? `≤ ${show(b.hi, fmt)}` : `≥ ${show(b.lo, fmt)}`}
+          </text>`)}
         <line class="ch-base" x1=${x0} x2=${x1} y1=${crisp(y1)} y2=${crisp(y1)} />
         ${xAxis({ marks, y: crisp(y1) })}
         ${lines.map((r, k) => html`<line key=${`r${k}`} class="ch-ref" x1=${sx(r.at)} x2=${sx(r.at)} y1=${strip + (g.top.spots[k]?.row ?? g.top.rows) * 16} y2=${y1} />`)}
@@ -833,64 +864,66 @@ function foldTail(rows) {
 
 const onFill = (color) => {
   const m = /--(c[1-8]|c-rest)\b/.exec(color);
-  return m ? `var(--ch-on-${m[1]})` : 'var(--ch-on-fill)';
+  return m ? `var(--ch-on-${m[1]}, var(--ch-on-fill))` : 'var(--ch-on-fill)';
 };
 
-/** items:[{label,value,color}]  块里印占比，图例列出数值；负数和零不占宽度，但仍列在图例和表格里 */
+/** items:[{label,value,color,hint}]  块里印占比，图例列出数值；负数和零不占宽度，但仍列在图例和表格里 */
 export function ShareBar({ items, fmt, table, ariaLabel }) {
-  const host = useRef(null);
-  const w = useWidth(host);
   const all = (items ?? []).filter(Boolean).map((d) => ({ ...d, label: String(d.label ?? ''), v: toNum(d.value) }));
   const rows = foldTail(all).map((d, i) => ({ ...d, color: d.color ?? colorAt(i) }));
   const total = all.reduce((s, d) => s + Math.max(0, d.v || 0), 0);
+  const empty = !(total > 0);
   const share = (d) => Math.max(0, d.v || 0) / total;
   const pct = (d, dp = 1) => (d.v > 0 ? `${(share(d) * 100).toFixed(dp)}%` : '0%');
-  const parts = rows.filter((d) => d.v > 0);
-  const empty = !(total > 0);
-
-  // 每块至少 3px，剩下的宽度按比例分
-  const room = Math.max(0, w - 2 * (parts.length - 1));
-  const thin = parts.filter((d) => share(d) * room < 3).length;
-  const fat = parts.reduce((s, d) => s + (share(d) * room < 3 ? 0 : share(d)), 0);
-  let x = 0;
-  const blocks = parts.map((d) => {
-    const size = share(d) * room < 3 ? 3 : (share(d) / fat) * (room - thin * 3);
-    const b = { ...d, x, w: size };
-    x += size + 2;
-    return b;
-  });
-  const tip = (i) => ({ title: blocks[i].label, rows: [{ kind: 'rect', color: blocks[i].color, value: pct(blocks[i]), name: fmt ? show(blocks[i].v, fmt) : '' }], note: blocks[i].count ? `共 ${blocks[i].count} 项` : blocks[i].hint });
   const tableOf = () => {
     const { rows: body, note } = pickRows(all.length, false, (i) => [all[i].label, show(all[i].v, fmt), pct(all[i], 2)]);
     return { head: ['项目', '数值', '占比'], rows: body, note };
   };
   const label = [ariaLabel, `占比条，${rows.length} 部分`, rows.map((d) => `${d.label} ${pct(d)}`).join('，')].filter(Boolean).join('。');
-
+  const foot = !empty && html`
+    <ul class="ch-share-legend">
+      ${rows.map((d, i) => html`<li key=${i}><${Key} color=${d.color} /><span>${d.label}</span><b>${fmt ? show(d.v, fmt) : pct(d)}</b></li>`)}
+    </ul>`;
   return html`
-    <${Frame} kind="share" height=${72} auto=${() => 28} toggle=${table} empty=${empty} tableOf=${tableOf}
-      foot=${!empty && html`
-        <ul class="ch-share-legend">
-          ${rows.map((d, i) => html`
-            <li key=${i}><${Key} color=${d.color} /><span>${d.label}</span><b>${fmt ? show(d.v, fmt) : pct(d)}</b></li>`)}
-        </ul>`}>
-      ${() => html`
-        <div ref=${host}>
-          <${Plot} w=${w} h=${28} label=${label} count=${blocks.length} tip=${tip}
-            hit=${(px) => blocks.findIndex((b) => px >= b.x - 1 && px < b.x + b.w + 1)}
-            spot=${(i) => ({ x: blocks[i].x + blocks[i].w / 2, y: 28 })}
-            over=${(i) => html`<rect class="ch-outline" x=${blocks[i].x + 1} y="1" width=${Math.max(1, blocks[i].w - 2)} height="26" rx="3" />`}>
-            <g>
-              ${blocks.map((b, i) => {
-                const text = `${Math.round(share(b) * 100)}%`;
-                return html`
-                  <g key=${i}>
-                    <rect x=${b.x} width=${b.w} height="28" rx=${Math.min(4, b.w / 2)} style=${`fill:${b.color}`} />
-                    ${b.w >= measure(text, 13, 600) + 16 && html`<text class="ch-on" x=${b.x + 8} y="14" dy=".36em" style=${`fill:${onFill(b.color)}`}>${text}</text>`}
-                  </g>`;
-              })}
-            </g>
-          <//>
-        </div>`}
+    <${Frame} kind="share" auto=${() => 28} foot=${foot} toggle=${table} empty=${empty} tableOf=${tableOf}>
+      ${(w) => html`<${SharePlot} ...${{ parts: rows.filter((d) => d.v > 0), share, pct, fmt, w, label }} />`}
+    <//>`;
+}
+
+function SharePlot({ parts, share, pct, fmt, w, label }) {
+  // 每块至少 3px，剩下的宽度按比例分
+  const room = Math.max(0, w - 2 * (parts.length - 1));
+  const tiny = (d) => share(d) * room < 3;
+  const rest = room - parts.filter(tiny).length * 3;
+  const sum = parts.reduce((s, d) => s + (tiny(d) ? 0 : share(d)), 0);
+  let x = 0;
+  const blocks = parts.map((d) => {
+    const b = { ...d, x, w: tiny(d) ? 3 : (share(d) / sum) * rest };
+    x += b.w + 2;
+    return b;
+  });
+  const tip = (i) => {
+    const b = blocks[i];
+    return {
+      title: b.label, note: b.count ? `${b.count} 项合并` : b.hint,
+      rows: [{ kind: 'rect', color: b.color, value: pct(b), name: fmt ? show(b.v, fmt) : '' }],
+    };
+  };
+  return html`
+    <${Plot} w=${w} h=${28} label=${label} count=${blocks.length} tip=${tip}
+      hit=${(px) => blocks.findIndex((b) => px >= b.x - 1 && px < b.x + b.w + 1)}
+      spot=${(i) => ({ x: blocks[i].x + blocks[i].w / 2, y: 14 })}
+      over=${(i) => html`<rect class="ch-outline" x=${blocks[i].x + 1} y="1" width=${Math.max(1, blocks[i].w - 2)} height="26" rx="3" />`}>
+      <g>
+        ${blocks.map((b, i) => {
+          const text = `${Math.round(share(b) * 100)}%`;
+          return html`
+            <g key=${i}>
+              <rect x=${b.x} width=${b.w} height="28" rx=${Math.min(4, b.w / 2)} style=${`fill:${b.color}`} />
+              ${b.w >= measure(text, 13, 600) + 16 && html`<text class="ch-on" x=${b.x + 8} y="14" dy=".36em" style=${`fill:${onFill(b.color)}`}>${text}</text>`}
+            </g>`;
+        })}
+      </g>
     <//>`;
 }
 
@@ -909,15 +942,11 @@ function heatRange(all, scale, min, max) {
   if (Number.isFinite(a) && Number.isFinite(b) && a * b > 0) return { lo: a, hi: b, mid: (a + b) / 2 };
   const given = Math.max(Number.isFinite(a) ? Math.abs(a) : 0, Number.isFinite(b) ? Math.abs(b) : 0);
   let m = given || Math.max(Math.abs(lo), Math.abs(hi));
-  let cut = false;
   if (!given && scale === 'updown') {
     const q = quantileSorted(all.filter(Number.isFinite).map(Math.abs).sort((p, r) => p - r), 0.9);
-    if (q > 0 && m > 2.5 * q) {
-      m = 1.5 * q;
-      cut = true;
-    }
+    m = niceCeil(q > 0 && m > 2.5 * q ? 1.5 * q : m);
   }
-  return { lo: -m, hi: m, mid: 0, cutLo: cut && -lo > m, cutHi: cut && hi > m };
+  return { lo: -m, hi: m, mid: 0, cutLo: lo < -m, cutHi: hi > m };
 }
 
 const heatPos = (v, r, scale) => {
@@ -953,7 +982,7 @@ export function Heatmap({ rows, cols, values, fmt, scale, min, max, onCell, cell
   };
   const label = [ariaLabel, `热力图，${R.length} 行 ${C.length} 列`, `色阶 ${text(range.lo)} 到 ${text(range.hi)}`, `方向键移动${onCell ? '，回车选中' : ''}`].join('。').replace(/^。/, '');
   return html`
-    <${Frame} kind="heat" height=${200} auto=${empty ? undefined : (w) => layout(w).height} toggle=${table} empty=${empty} tableOf=${tableOf}
+    <${Frame} kind="heat" height=${140} auto=${empty ? undefined : (w) => layout(w).height} toggle=${table} empty=${empty} tableOf=${tableOf}
       legend=${!empty && legend !== false && heatLegend(kind, range, text)}>
       ${(w) => html`<${HeatPlot} ...${{ R, C, cells, kind, range, text, w, g: layout(w), onCell, label }} />`}
     <//>`;
@@ -978,9 +1007,13 @@ function heatLayout(R, C, flat, text, w, cellH, showValues) {
     } else if (wrapped.every(Boolean)) {
       head = { mode: 'flat', h: 34, items: wrapped.map((lines, c) => ({ c, lines })) };
     } else if (cw >= 12) {
-      const names = C.map((t) => ellipsis(t, 78, measure));
-      const tall = Math.max(...names.map((t) => (cjk.test(t) ? [...t].length * 13 : measure(t))));
-      head = { mode: 'tall', h: Math.ceil(tall) + 8, items: names.map((t, c) => ({ c, text: t })) };
+      const items = C.map((t, c) => {
+        const name = ellipsis(t, 78, measure);
+        const lines = pieces(name).flatMap((q) => (measure(q) <= cw - 2 ? [q] : [...q])).filter((q) => q.trim());
+        return { c, text: name, lines: cjk.test(name) ? lines : null };
+      });
+      const tall = Math.max(...items.map((m) => (m.lines ? m.lines.length * 13 : measure(m.text))));
+      head = { mode: 'tall', h: Math.ceil(tall) + 8, items };
     } else {
       head = { mode: 'flat', h: 0, items: [] };
     }
@@ -997,9 +1030,8 @@ function HeatPlot({ R, C, cells, kind, range, text, w, g, onCell, label }) {
   const headText = (m, cls) => {
     const x = g.centers[m.c];
     if (head.mode === 'flat') return m.lines.map((t, k) => html`<text key=${k} class=${cls} x=${x} y=${head.h - 7 - (m.lines.length - 1 - k) * 14} text-anchor="middle">${t}</text>`);
-    if (!cjk.test(m.text)) return html`<text class=${cls} transform=${`translate(${x + 4},${head.h - 6}) rotate(-90)`}>${m.text}</text>`;
-    const chars = [...m.text];
-    return chars.map((t, k) => html`<text key=${k} class=${cls} x=${x} y=${head.h - 7 - (chars.length - 1 - k) * 13} text-anchor="middle">${t}</text>`);
+    if (!m.lines) return html`<text class=${cls} transform=${`translate(${x + 4},${head.h - 6}) rotate(-90)`}>${m.text}</text>`;
+    return m.lines.map((t, k) => html`<text key=${k} class=${cls} x=${x} y=${head.h - 7 - (m.lines.length - 1 - k) * 13} text-anchor="middle">${t}</text>`);
   };
   const rowText = (r, cls) => html`<text class=${cls} x=${g.rowW} y=${yOf(r) + ch / 2} dy=".35em" text-anchor="end">${ellipsis(R[r], g.rowW, measure)}</text>`;
   const size = [Math.max(0.5, cw - gap), Math.max(0.5, ch - gap)];
@@ -1068,7 +1100,6 @@ export function Treemap({ items, height = 360, fmt, onClick, range, legend, tabl
   const coloured = change.some(Number.isFinite);
   const empty = !all.some((d) => toNum(d.value) > 0);
   const r = heatRange(change, 'updown', NaN, toNum(range));
-  const cap = { ...r, cutLo: Math.min(...change.filter(Number.isFinite), 0) < r.lo, cutHi: Math.max(...change.filter(Number.isFinite), 0) > r.hi };
   const tableOf = () => {
     const order = all.map((_, i) => i).sort((a, b) => (toNum(all[b].value) || 0) - (toNum(all[a].value) || 0));
     const grouped = all.some((d) => d.group);
@@ -1082,7 +1113,7 @@ export function Treemap({ items, height = 360, fmt, onClick, range, legend, tabl
   const short = (v) => signedPct(v).replace(/\.?0+%$/, '%');
   return html`
     <${Frame} kind="tree" height=${height} toggle=${table} empty=${empty} tableOf=${tableOf}
-      legend=${!empty && coloured && legend !== false && heatLegend('updown', cap, short)}>
+      legend=${!empty && coloured && legend !== false && heatLegend('updown', r, short)}>
       ${(w, h) => html`<${TreePlot} ...${{ all, change, coloured, range: r, w, h, fmt, onClick, label }} />`}
     <//>`;
 }
@@ -1115,7 +1146,8 @@ function TreePlot({ all, change, coloured, range, w, h, fmt, onClick, label }) {
       ${tiles.map((t, k) => {
         const d = all[t.i];
         const c = paint(t.i);
-        const s = tileText(String(d.label ?? ''), coloured && Number.isFinite(change[t.i]) ? signedPct(change[t.i]) : '', t.w, t.h);
+        const sub = coloured ? signedPct(change[t.i]).replace('—', '') : show(toNum(d.value), fmt);
+        const s = tileText(String(d.label ?? ''), sub, t.w, t.h);
         const lead = s ? s.size * 1.18 : 0;
         const block = s ? s.lines.length * lead + (s.sub ? s.small * 1.3 : 0) : 0;
         const cx = t.x + t.w / 2;
@@ -1142,7 +1174,7 @@ function TreePlot({ all, change, coloured, range, w, h, fmt, onClick, label }) {
           title: [d.label, d.group].filter(Boolean).join(' · '),
           rows: [
             ...(coloured ? [{ kind: 'rect', color: paint(i).fill, value: signedPct(change[i]), name: '涨跌' }] : []),
-            { value: show(v, fmt), name: `占 ${((v / total) * 100).toFixed(1)}%` },
+            { value: show(v, fmt), name: `占 ${((v / total) * 100).toFixed(1)}%`, say: `${show(v, fmt)}，占 ${((v / total) * 100).toFixed(1)}%` },
           ],
           note: d.hint,
         };
@@ -1180,13 +1212,13 @@ export function Scatter({ points, line, lineName = '曲线', lineColor = 'var(--
     const { rows, note } = pickRows(list.length, false, (k) => [
       named ? String(list[k].d.label ?? '') : String(k + 1), show(list[k].x, xFmt), show(list[k].y, yFmt), ...(names.length ? [list[k].d.group ?? ''] : []),
     ]);
-    return { head: [named ? '名称' : '序号', xLabel ?? 'X', yLabel ?? 'Y', ...(names.length ? ['分组'] : [])], rows, note };
+    return { head: [named ? '名称' : '序号', xLabel ?? '横轴', yLabel ?? '纵轴', ...(names.length ? ['分组'] : [])], rows, note };
   };
   const keys = [
     ...names.map((name) => ({ name, kind: 'dot', color: list.find((q) => q.d.group === name)?.color ?? 'var(--c1)' })),
     ...(curve.length && names.length ? [{ name: lineName, kind: 'line', color: lineColor }] : []),
   ];
-  const label = [ariaLabel, `散点图，${list.length} 个点${curve.length ? `，另有一条${lineName}` : ''}`, `横轴 ${xLabel ?? 'X'}，纵轴 ${yLabel ?? 'Y'}`, `方向键在点之间移动${onPoint ? '，回车选中' : ''}`].filter(Boolean).join('。');
+  const label = [ariaLabel, `散点图，${list.length} 个点${curve.length ? `，另有一条${lineName}` : ''}`, xLabel && `横轴${xLabel}`, yLabel && `纵轴${yLabel}`, `方向键在点之间移动${onPoint ? '，回车选中' : ''}`].filter(Boolean).join('。');
   return html`
     <${Frame} kind="scatter" height=${height} toggle=${table} empty=${empty} tableOf=${tableOf}
       legend=${!empty && keys.length > 0 && legend !== false && html`<${Legend} items=${keys} />`}>
@@ -1215,7 +1247,7 @@ function ScatterPlot({ list, curve, lineColor, xFmt, yFmt, xLabel, yLabel, onPoi
     across = niceDomain(xa, xb, most);
     const sx = scaleLinear([across.lo, across.hi], [x0 + inset, x1 - inset]);
     const texts = axisLabels(across.ticks, xFmt);
-    const centers = placeLabels(across.ticks.map((t, i) => ({ x: sx(t), w: measure(texts[i]) })), 0, w, 14);
+    const centers = honestLabels(texts) && placeLabels(across.ticks.map((t, i) => ({ x: sx(t), w: measure(texts[i]) })), 0, w, 14);
     if (centers || most <= 3) {
       marks = across.ticks.map((t, i) => ({ x: centers ? centers[i] : sx(t), at: sx(t), text: centers || i % 2 === 0 ? texts[i] : '' }));
       break;
@@ -1226,7 +1258,7 @@ function ScatterPlot({ list, curve, lineColor, xFmt, yFmt, xLabel, yLabel, onPoi
 
   // 名字只标在放得下、不压点也不压其他名字的位置
   const wantNames = labels ?? list.filter((q) => q.d.label).length <= 30;
-  const boxes = at.map((p) => ({ x0: p.x - p.r, x1: p.x + p.r, y0: p.y - p.r, y1: p.y + p.r }));
+  const boxes = at.map((p, i) => (!crowd || list[i].d.label) && { x0: p.x - p.r, x1: p.x + p.r, y0: p.y - p.r, y1: p.y + p.r });
   const taken = [];
   const names = wantNames && at.map((p, i) => {
     const text = String(list[i].d.label ?? '');
@@ -1237,7 +1269,7 @@ function ScatterPlot({ list, curve, lineColor, xFmt, yFmt, xLabel, yLabel, onPoi
     for (const [x, y] of spots) {
       const b = { x0: x, x1: x + tw, y0: y, y1: y + 13 };
       if (b.x0 < x0 || b.x1 > w || b.y0 < 0 || b.y1 > y1) continue;
-      if (taken.some((o) => overlaps(o, b, 3)) || boxes.some((o, j) => j !== i && overlaps(o, b, 1))) continue;
+      if (taken.some((o) => overlaps(o, b, 3)) || boxes.some((o, j) => o && j !== i && overlaps(o, b, 1))) continue;
       taken.push(b);
       return { x, y: y + 10.5, text };
     }
@@ -1273,7 +1305,7 @@ function ScatterPlot({ list, curve, lineColor, xFmt, yFmt, xLabel, yLabel, onPoi
       spot=${(i) => ({ x: at[i].x + at[i].r, y: at[i].y })}
       tip=${(i) => {
         const { d, x, y } = list[i];
-        return { title: d.label, rows: [{ value: show(y, yFmt), name: yLabel ?? 'Y' }, { value: show(x, xFmt), name: xLabel ?? 'X' }], note: [d.group, d.hint].filter(Boolean).join('，') };
+        return { title: d.label, rows: [{ value: show(y, yFmt), name: yLabel ?? '纵轴' }, { value: show(x, xFmt), name: xLabel ?? '横轴' }], note: [d.group, d.hint].filter(Boolean).join('，') };
       }}
       onPick=${onPoint && ((i) => onPoint(list[i].d, list[i].i))}
       over=${(i) => html`<circle class="ch-dot ch-dot-on" style=${`fill:${list[i].color}`} cx=${at[i].x} cy=${at[i].y} r=${Math.max(5, at[i].r + 1)} />`}>

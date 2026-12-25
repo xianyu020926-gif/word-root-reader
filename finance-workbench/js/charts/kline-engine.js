@@ -1,35 +1,32 @@
 // K 线图引擎：数据与布局、主画布和十字光标画布的绘制、画线的增删改。手势在 kline-input.js。
+import { INDICATORS } from '../lib/indicators.js';
 import {
-  Viewport, PriceScale, fmt, clamp, cleanBars, alignShift, sameSeries, floorIndex, extent, heikin, guessDp, valueFormat, decimals,
+  Viewport, PriceScale, fmt, clamp, cleanBars, alignShift, sameSeries, floorIndex, extent, heikin, guessDp, valueFormat, bigNumber, decimals,
   priceTicks, percentTicks, spreadLabels, isIntraday, intervalName, barStep, barText, timeToIndex, indexToTime,
   timeWeights, pickTicks, tickText, spanText,
 } from './kline-scale.js';
-import { shapeOf, hitShape, normalizeDrawings, createDrawing, toolOf } from './kline-tools.js';
-import { Pen, paintCandles, paintLine, paintArea, paintBars, paintDots, paintCloud, paintPrims, isUp } from './kline-draw.js';
+import { shapeOf, hitShape, normalizeDrawings, createDrawing } from './kline-tools.js';
+import { OVER, MAIN, Pen, paintCandles, paintLine, paintArea, paintBars, paintDots, paintCloud, paintPrims, isUp } from './kline-draw.js';
 import { Theme, withAlpha, inkOn } from './kline-theme.js';
 import { Input } from './kline-input.js';
 
-/* ---------- 指标注册表 ---------- */
-let registry = new Map();
-const charts = new Set();
-/** 替换指标表（数组或 {key: 定义}），已打开的图表随之重画 */
-export function setIndicators(list) {
-  const all = Array.isArray(list) ? list : Object.entries(list ?? {}).map(([key, d]) => ({ key, ...d }));
-  registry = new Map(all.map((d) => [d.key, d]));
-  charts.forEach((c) => c.refresh());
-}
-
-const OVER = 1, MAIN = 2;
-const ROW = 19; // 图例行高
+const registry = new Map(INDICATORS.map((d) => [d.key, d]));
 const TAG = 18; // 轴标签高
 const EMPTY = [];
 const isVolume = (key) => /^vol(ume)?$/i.test(key);
 const TONES = { up: 'rise', down: 'fall', mute: 'ink-3', buy: 'c5', sell: 'c2' };
 const toneOf = (t) => TONES[t] ?? t ?? 'ink-2';
 
+/** 依次发放分类色，跳过已占用的；八种用完后统一用灰 */
+const palette = (taken = EMPTY) => {
+  const free = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => `c${k}`).filter((c) => !taken.includes(c));
+  return () => free.shift() ?? 'c-rest';
+};
+
 export const DEFAULTS = {
   bars: EMPTY, interval: '1d', type: 'candle', overlays: EMPTY, panes: EMPTY, marks: EMPTY, lines: EMPTY, compare: EMPTY,
   log: false, count: undefined, dp: undefined, name: '', volume: true, compact: false, tool: null, magnet: false, drawings: undefined,
+  onDrawings: undefined, onToolDone: undefined, onHover: undefined, onTextRequest: undefined,
 };
 
 /** 按内容比较；函数一律视为相同，长序列只看首尾，免得每次渲染都触发重画 */
@@ -69,7 +66,8 @@ export class KLineChart {
     this.scales = new Map(); // 面板 → 纵轴刻度，手动缩放后要记住
     this.share = new Map(); // 面板 → 用户拖出来的高度比例
     this.axisW = 0;
-    this.bars = this.view = EMPTY;
+    this.bars = EMPTY;
+    this.shown = null;
     this.studies = new Map();
     this.drawings = [];
     this.shapes = new Map();
@@ -82,8 +80,10 @@ export class KLineChart {
     this.stats = { main: 0, over: 0 };
 
     this.sizer = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
       const box = e.devicePixelContentBoxSize?.[0];
-      this.resize(e.contentRect.width, e.contentRect.height, box?.inlineSize, box?.blockSize);
+      const exact = box && Math.abs(box.inlineSize - width * devicePixelRatio) < 2; // 有的环境给的是未缩放的值
+      this.resize(width, height, exact ? box.inlineSize : undefined, exact ? box.blockSize : undefined);
     });
     const canvas = this.pens[0].ctx.canvas;
     try {
@@ -96,14 +96,14 @@ export class KLineChart {
       this.invalidate(MAIN);
     };
     document.fonts?.addEventListener?.('loadingdone', this.onFonts);
+    this.live = host.appendChild(Object.assign(document.createElement('span'), { className: 'kl-sr' }));
+    this.live.setAttribute('aria-live', 'polite');
     this.input = new Input(this);
-    charts.add(this);
     this.set(options);
   }
 
   destroy() {
     this.dead = true;
-    charts.delete(this);
     cancelAnimationFrame(this.raf);
     this.sizer.disconnect();
     this.theme.destroy();
@@ -124,9 +124,13 @@ export class KLineChart {
     if (['type', 'log', 'dp', 'volume', 'compact', 'name'].some(changed)) dirty = MAIN;
     if (['overlays', 'panes', 'lines', 'marks', 'compare'].some(changed)) dirty = MAIN;
     if (o.log !== prev.log) this.#main().manual = false;
-    if (changed('compact')) this.vp.pad = o.compact ? 2 : 5;
-    if (changed('count') || changed('compact')) this.auto = true;
-    if (o.type !== prev.type || o.bars !== prev.bars) this.view = null;
+    if (changed('count') || changed('compact')) {
+      this.vp.pad = o.compact ? 2 : 5;
+      this.auto = true;
+      this.#applyCount();
+      dirty = MAIN;
+    }
+    if (o.type !== prev.type || o.bars !== prev.bars) this.shown = null;
     if (o.tool !== prev.tool) {
       this.pending = null;
       if (o.tool) this.selected = null;
@@ -148,7 +152,7 @@ export class KLineChart {
     const old = this.bars;
     const shift = o.interval === prev.interval ? alignShift(old, bars) : null;
     this.bars = bars;
-    this.view = null;
+    this.shown = null;
     this.sig = sig;
     this.studies.clear();
     this.dpAuto = guessDp(bars);
@@ -159,8 +163,8 @@ export class KLineChart {
     if (!this.weights || shift !== 0 || n !== old.length) {
       this.weights = timeWeights(bars, o.interval);
       this.tickCache = new Map();
-      this.host.setAttribute('aria-label', this.summary());
     }
+    this.host.setAttribute('aria-label', this.summary());
     if (shift === null) {
       this.vp.n = n;
       this.auto = true;
@@ -168,11 +172,14 @@ export class KLineChart {
       this.#applyCount();
     } else {
       this.vp.update(n, shift);
+      this.#applyCount();
       if (!sameSeries(old, bars, shift)) this.scales.forEach((s) => { s.manual = false; }); // 换了标的，旧价格范围作废
     }
     return MAIN;
   }
 
+  /** 画出来的 K 线：平均 K 线要换算，其余直接用原数据 */
+  get view() { return (this.shown ??= this.o.type === 'ha' ? heikin(this.bars) : this.bars); }
   get dp() { return this.o.dp ?? this.dpAuto ?? 2; }
 
   summary() {
@@ -181,12 +188,6 @@ export class KLineChart {
     const b = bars[bars.length - 1], p = bars[bars.length - 2];
     const chg = p ? `，较前一根 ${fmt.spct(b.c / p.c - 1)}` : '';
     return `${o.name} ${intervalName(o.interval)}，${barText(bars[0].t, o.interval)} 至 ${barText(b.t, o.interval)}，共 ${bars.length} 根，最新 ${fmt.num(b.c, this.dp)}${chg}`.trim();
-  }
-
-  refresh() {
-    this.studies.clear();
-    this.loose = true;
-    this.invalidate(MAIN);
   }
 
   #applyCount() {
@@ -211,13 +212,14 @@ export class KLineChart {
     const id = key + JSON.stringify(full);
     if (!this.studies.has(id)) {
       if (this.studies.size > 40) this.studies.clear();
-      let out = { lines: [] };
-      try {
-        out = def.calc(this.bars, full) ?? out;
-      } catch (e) {
-        console.warn(`指标 ${key} 计算失败`, e);
-      }
-      this.studies.set(id, { def, params: full, ...out });
+      const out = def.calc(this.bars, full);
+      // 成对的 cloud 线合成一条云带，ahead 是末根之后的延伸
+      const lines = out.lines.flatMap((l, i, all) => {
+        if (l.style !== 'cloud') return [l];
+        const k = all.findIndex((x) => x.key === l.pair);
+        return k > i ? [{ ...l, values: [...l.values, ...(l.ahead ?? [])], values2: [...all[k].values, ...(all[k].ahead ?? [])] }] : [];
+      });
+      this.studies.set(id, { ...out, def, params: full, lines });
     }
     return this.studies.get(id);
   }
@@ -258,7 +260,7 @@ export class KLineChart {
       this.#paintMain(this.pens[0], this.frame);
       this.#placeHots(this.frame);
       this.stats.main++;
-      this.o.onView?.(this.visible());
+      this.o.onView?.({ pinned: this.vp.pinned || !this.bars.length, plotW: this.frame.plotW, mainH: this.frame.panes[0].bottom });
     }
     this.#paintOver(this.pens[1], this.frame);
     this.stats.over++;
@@ -269,8 +271,6 @@ export class KLineChart {
 
   /** 价格轴宽度取决于刻度文字，文字又取决于画面范围，所以要试排几次 */
   #layout() {
-    const { type } = this.o;
-    this.view ??= type === 'ha' ? heikin(this.bars) : this.bars;
     let f;
     for (let pass = 0; pass < 3; pass++) {
       f = this.#arrange();
@@ -292,7 +292,9 @@ export class KLineChart {
       else vp.clamp();
     }
     const [i0, i1] = vp.range();
-    const f = { w, h, plotW, plotH, axisH, i0, i1, need: 0 };
+    // 窄屏上图例用小一号的字、短一些的写法，尽量排进一行
+    const legend = plotW < 380 ? { tight: true, size: 12, row: 17, gap: 8, key: 7, pad: 10 } : { size: 13, row: 19, gap: 11, key: 9, pad: 13 };
+    const f = { w, h, plotW, plotH, axisH, i0, i1, legend, need: 0 };
     f.panes = this.#split(plotH);
     const pen = this.pens[0];
     pen.family = this.theme.font;
@@ -301,7 +303,7 @@ export class KLineChart {
       else this.#fillSub(pen, f, pane);
       f.need = Math.max(f.need, ...[...pane.ticks, ...pane.tags].map((t) => pen.textWidth(t.text, 12, 500) + 13));
     }
-    f.ticks = this.#timeTicks(pen, f);
+    f.ticks = this.#timeTicks(f);
     return f;
   }
 
@@ -333,17 +335,17 @@ export class KLineChart {
   }
 
   /** 图例：每项占固定宽度，数值跳动时后面的不跟着挪 */
-  #flow(pen, items, maxW) {
+  #flow(pen, items, { plotW, legend: L }) {
     let x = 0, row = 0;
     for (const it of items) {
-      it.nameW = it.name ? pen.textWidth(it.name, 13) + (it.text ? 4 : 0) : 0;
-      const w = (it.color ? 13 : 0) + it.nameW + (it.slot ?? 0);
-      if (x > 0 && (it.br || x + w > maxW)) {
+      it.nameW = it.name ? pen.textWidth(it.name, L.size) + (it.text ? 4 : 0) : 0;
+      it.w = (it.color ? L.pad : 0) + it.nameW + (it.slot ?? 0);
+      if (x > 0 && (it.br || x + it.w > plotW - 14)) {
         x = 0;
         row++;
       }
       [it.x, it.row] = [x, row];
-      x += w + (it.gap ?? 11);
+      x += it.w + L.gap;
     }
     return items.length ? row + 1 : 0;
   }
@@ -367,12 +369,11 @@ export class KLineChart {
     s.log = !!o.log && !!core && core[0] > 0;
 
     // 叠加指标
-    let hue = 0;
-    const nextColor = () => (++hue <= 8 ? `c${hue}` : 'c-rest');
-    pane.studies = this.#studies(o.overlays, nextColor);
+    const cmp = o.compare ?? EMPTY;
+    const taken = cmp.map((c) => String(c.color ?? '').replace(/^var\(--|\)$/g, '')); // 对比序列占用的颜色让开
+    pane.studies = this.#studies(o.overlays, palette(taken));
 
     // 对比：各自以画面第一根为 0%，换算成主图的等价价格来画
-    const cmp = o.compare ?? EMPTY;
     pane.base = NaN;
     pane.compare = [];
     if (cmp.length && core) {
@@ -411,34 +412,31 @@ export class KLineChart {
 
     // 图例
     const ref = core ? [show(lo), show(hi)] : ['0'];
-    const slot = Math.max(...ref.map((t) => pen.textWidth(t, 13)));
+    const widest = (texts) => Math.max(...texts.map((t) => pen.textWidth(t, f.legend.size)));
+    const slot = widest(ref);
     if (!o.compact && bars.length) {
-      const priceSlot = Math.max(...(core ?? [0]).map((v) => pen.textWidth(fmt.num(v, dp), 13)));
-      const cell = (name, k) => ({ name, slot: priceSlot, text: (i) => fmt.num(view[i][k], dp), tone: () => 'ink' });
+      const priceSlot = widest((core ?? [0]).map((v) => fmt.num(v, dp)));
+      const cell = (name, k, br) => ({ name, br, slot: priceSlot, text: (i) => fmt.num(view[i][k], dp), tone: () => 'ink' });
       const move = (i) => bars[i].c - (bars[i - 1]?.c ?? bars[i].o);
-      pane.items.push(
-        ...(o.type === 'ha' ? [{ name: '平均 K 线' }] : []),
-        cell('开', 'o'), cell('高', 'h'), cell('低', 'l'), cell('收', 'c'),
-        {
-          slot: pen.textWidth(fmt.signed(-(core ? core[1] - core[0] : 0), dp), 13) * 0.9, gap: 8,
-          text: (i) => fmt.signed(move(i), dp), tone: (i) => (move(i) > 0 ? 'rise' : move(i) < 0 ? 'fall' : 'ink-2'),
-        },
-        {
-          slot: pen.textWidth('+00.00%', 13),
-          text: (i) => fmt.spct(move(i) / (bars[i].c - move(i))), tone: (i) => (move(i) > 0 ? 'rise' : move(i) < 0 ? 'fall' : 'ink-2'),
-        },
-      );
+      const tone = (i) => (move(i) > 0 ? 'rise' : move(i) < 0 ? 'fall' : 'ink-2');
+      const change = [
+        { slot: widest([fmt.signed(core ? core[0] - core[1] : 0, dp)]), text: (i) => fmt.signed(move(i), dp), tone },
+        { slot: widest(['+00.00%']), text: (i) => fmt.spct(move(i) / (bars[i].c - move(i))), tone },
+      ];
+      if (o.type === 'ha') pane.items.push({ name: '平均 K 线' });
+      if (f.legend.tight) pane.items.push(cell('收', 'c'), ...change, cell('开', 'o', true), cell('高', 'h'), cell('低', 'l'));
+      else pane.items.push(cell('开', 'o'), cell('高', 'h'), cell('低', 'l'), cell('收', 'c'), ...change);
       const second = [];
       if (percent) {
         if (o.name) second.push({ name: o.name, color: lineType ? 'teal' : 'ink-3', slot, text: (i) => show(bars[i].c), tone: () => 'ink' });
         pane.compare.forEach((c) => second.push({ name: c.name, color: c.color, slot, text: (i) => show(c.values[i]), tone: () => 'ink' }));
       }
-      second.push(...this.#studyItems(pen, pane.studies, i0, i1, (v) => (percent ? show(v) : fmt.num(v, dp))));
+      second.push(...this.#studyItems(pen, f, pane.studies, (v) => (percent ? show(v) : fmt.num(v, dp))));
       if (second.length) second[0].br = true;
       pane.items.push(...second);
     }
-    pane.rows = this.#flow(pen, pane.items, f.plotW - 16);
-    pane.head = pane.rows ? Math.min(pane.rows * ROW + 6, pane.h * 0.4) : 0;
+    pane.rows = this.#flow(pen, pane.items, f);
+    pane.head = pane.rows ? Math.min(pane.rows * f.legend.row + 6, pane.h * 0.4) : 0;
 
     // 买卖点画在 K 线外侧，给它们留出位置
     pane.marks = this.#marks(i0, i1);
@@ -448,7 +446,7 @@ export class KLineChart {
     if (s.bottom - s.top < 20) [s.top, s.bottom] = [pane.top + 4, pane.bottom - 4];
     if (!s.manual) s.fit(lo, hi);
 
-    const gap = o.compact ? 34 : 46;
+    const gap = o.compact ? 34 : 38;
     const [y0, y1] = [pane.bottom - 9, pane.top + pane.head + 5];
     pane.ticks = !core ? [] : percent
       ? percentTicks(s, gap, pane.base, y0, y1).map((t) => ({ y: s.y(t.p), text: fmt.spct(t.r, 1) }))
@@ -481,34 +479,39 @@ export class KLineChart {
       pane.tags.push({ y: clamp(y, pane.top + pane.head + 10, pane.bottom - 10), text: pane.show(l.price), bg: theme.get(toneOf(l.tone)), line: l, id, lineY: off ? null : y, off });
     });
     const ys = spreadLabels(pane.tags.map((t) => t.y), TAG + 1, pane.top + TAG / 2, pane.bottom - TAG / 2 - 1);
-    pane.tags.forEach((t, i) => { t.at = ys[i]; });
+    pane.tags.forEach((t, i) => {
+      t.at = ys[i];
+      if (!t.line) return;
+      const drag = typeof t.line.onDrag === 'function';
+      const text = `${t.off}${t.line.label ?? ''}`;
+      const w = (text ? this.pens[0].textWidth(text, 12) + 12 : 6) + (drag ? 11 : 0);
+      if (text || drag) t.name = { text, drag, x: 6, y: ys[i] - TAG / 2, w, h: TAG }; // 放在左端，免得盖住最新的 K 线
+    });
   }
 
   #fillSub(pen, f, pane) {
-    const { bars, vp } = this;
+    const { bars } = this;
     const { i0, i1 } = f;
+    const { tight } = f.legend;
     const s = pane.scale;
     const compact = this.o.compact;
-    pane.head = compact ? 4 : 22;
+    const nextColor = palette();
     s.log = false;
-    s.top = pane.top + pane.head;
     s.bottom = pane.bottom - 4;
-    let hue = 0;
-    const nextColor = () => (++hue <= 8 ? `c${hue}` : 'c-rest');
-    let range, format, tickFormat;
+    let range, format;
 
     if (pane.key === 'vol') {
       const values = bars.map((b) => b.v);
-      const periods = Object.values({ ma1: 5, ma2: 10, ...pane.spec.params }).filter((n) => n > 0);
+      const periods = Object.values({ n1: 5, n2: 10, ...pane.spec.params }).filter((n) => n > 0);
       const st = this.#volumeAverages(values, periods);
       pane.studies = [{ lines: [
-        { name: '成交量', values, style: 'hist', byBar: true, bare: true },
+        { name: tight ? '量' : '成交量', values, style: 'hist', byBar: true, bare: true },
         ...st.map((l) => ({ ...l, style: 'line', color: nextColor() })),
       ] }];
       const top = extent(values, i0, i1)?.[1] || 1;
       range = [0, top];
       s.bottom = pane.bottom;
-      format = tickFormat = (v) => fmt.compact(v).replace(' ', '');
+      format = (v) => bigNumber(v, false, tight ? 1 : 2);
     } else {
       pane.studies = this.#studies([pane.spec], nextColor);
       const st = pane.studies[0];
@@ -521,26 +524,26 @@ export class KLineChart {
       }
       if (st?.range?.length === 2) widen(st.range);
       range = lo <= hi ? [lo, hi] : [0, 1];
-      format = valueFormat(...range);
-      const step = decimals(+((range[1] - range[0]) / 4).toPrecision(1));
-      tickFormat = Math.max(...range.map(Math.abs)) >= 1e5 ? format : (v) => fmt.num(v, Math.min(step + 1, 6));
-      if (!st) pane.items.push({ name: `${pane.key}（指标未加载）` });
+      format = valueFormat(...range, tight);
+      if (!st) pane.items.push({ name: `没有「${pane.key}」这个指标` });
     }
     pane.show = format;
+    pane.items.push(...(compact ? [] : this.#studyItems(pen, f, pane.studies, format, true)));
+    pane.rows = this.#flow(pen, pane.items, f);
+    pane.head = compact ? 4 : Math.min(pane.rows, pane.h > 90 ? 2 : 1) * f.legend.row + 3;
+    s.top = pane.top + pane.head;
     if (!s.manual) s.fit(...range);
-    pane.items.push(...(compact ? [] : this.#studyItems(pen, pane.studies, i0, i1, format, true)));
-    pane.rows = this.#flow(pen, pane.items, f.plotW - 16);
 
     const y0 = pane.bottom - 9, y1 = pane.top + pane.head + 2;
-    const levels = pane.studies[0]?.levels?.map((l) => l?.v ?? l).filter(Number.isFinite) ?? [];
-    const marked = levels.map((v) => ({ y: s.y(v), text: tickFormat(v), v })).filter((t) => t.y <= y0 && t.y >= y1);
+    const levels = pane.studies[0]?.levels ?? [];
     pane.levels = levels.map((v) => s.y(v)).filter((y) => y > pane.top && y < pane.bottom);
-    // 有参考线的指标（如 RSI 30/70）直接拿参考线当刻度
-    const ticks = marked.length >= 2 ? marked : priceTicks(s, Math.max(24, (y0 - y1) / 2.6), 6, y0, y1).map((v) => ({ y: s.y(v), text: tickFormat(v), v }));
-    pane.ticks = ticks.filter((t, i) => i === 0 || Math.abs(t.y - ticks[i - 1].y) >= 15);
-    const seen = new Set();
-    pane.ticks = pane.ticks.filter((t) => !seen.has(t.text) && seen.add(t.text));
-    void vp;
+    // 有参考线的指标（如 RSI 30/70）直接拿参考线当刻度，挤不下时留最外面两条
+    let ticks = levels.filter((v) => s.y(v) <= y0 && s.y(v) >= y1);
+    if (ticks.length < 2) ticks = priceTicks(s, Math.max(24, (y0 - y1) / 2.6), 6, y0, y1);
+    else if (Math.abs(s.y(ticks[0]) - s.y(ticks[1])) < 15) ticks = [ticks[0], ticks.at(-1)];
+    const dp = Math.min(6, Math.max(...ticks.map(decimals), 0));
+    const big = Math.max(...range.map(Math.abs)) >= 1e4;
+    pane.ticks = ticks.map((v) => ({ y: s.y(v), text: big ? bigNumber(v, true) : fmt.num(v, dp) }));
   }
 
   #volumeAverages(values, periods) {
@@ -563,26 +566,28 @@ export class KLineChart {
       const st = this.#study(spec);
       if (!st) return null;
       const lines = st.lines.map((l) => ({
-        ...l, color: l.color ?? (l.sign || l.updown || l.style === 'cloud' ? null : spec.color ?? nextColor()),
+        ...l, color: l.color ?? TONES[l.tone] ?? (l.sign || l.updown || l.style === 'cloud' ? null : spec.color ?? nextColor()),
       }));
       return { ...st, lines };
     }).filter(Boolean);
   }
 
-  #studyItems(pen, studies, i0, i1, format, titled) {
+  #studyItems(pen, { i0, i1, legend }, studies, format, titled) {
     return studies.flatMap((st) => {
       const items = [];
       const lines = st.lines.filter((l) => l.style !== 'cloud' && l.name !== '');
-      const title = st.def?.name ?? '';
-      const args = Object.values(st.params ?? {}).filter((v) => typeof v === 'number');
-      if (st.def && (titled || (lines.length > 1 && !lines.some((l) => l.name.startsWith(title))))) {
+      const title = st.def?.name.split(' ')[0] ?? '';
+      const args = legend.tight ? [] : Object.values(st.params ?? {});
+      // 线名里已经带着指标名（如 MA5、RSI12）就不再重复标题；窄屏上只要有一条同名就省掉
+      const named = (l) => l.name.startsWith(title) && (legend.tight || /\d$/.test(l.name));
+      if (st.def && (titled || lines.length > 1) && !(legend.tight ? lines.some(named) : lines.every(named))) {
         items.push({ name: args.length ? `${title}(${args.join(',')})` : title });
       }
       for (const l of lines) {
         const r = extent(l.values, i0, i1) ?? [0, 0];
         items.push({
           name: l.name, color: l.bare ? null : l.color ?? null,
-          slot: Math.max(...r.map((v) => pen.textWidth(format(v), 13))),
+          slot: Math.max(...r.map((v) => pen.textWidth(format(v), legend.size))),
           text: (i) => format(l.values[i]),
           tone: l.sign ? (i) => (l.values[i] > 0 ? 'rise' : l.values[i] < 0 ? 'fall' : 'ink') : () => 'ink',
         });
@@ -619,28 +624,23 @@ export class KLineChart {
     return [...groups.values()].sort((a, b) => a.i - b.i);
   }
 
-  #timeTicks(pen, f) {
+  #timeTicks(f) {
     const { vp, bars, o } = this;
     if (!bars.length) return [];
-    const width = isIntraday(o.interval) ? 84 : 78;
-    const gap = Math.max(1, Math.ceil((o.compact ? width + 24 : width) / vp.spacing));
+    const gap = Math.max(1, Math.ceil((f.legend.tight ? 66 : 80) / vp.spacing));
     if (!this.tickCache.has(gap)) {
       if (this.tickCache.size > 60) this.tickCache.clear();
       this.tickCache.set(gap, pickTicks(this.weights, gap));
     }
-    const [a, b] = vp.inside();
-    const seen = this.tickCache.get(gap).filter((i) => i >= a && i <= b);
+    const seen = this.tickCache.get(gap).filter((i) => vp.x(i) > 14 && vp.x(i) < f.plotW - 14);
     const hasYear = seen.some((i) => this.weights[i] >= 60);
-    return seen.map((i, k) => {
-      const t = tickText(bars[i].t, this.weights[i], o.interval, k === 0 && !hasYear);
-      return { i, x: vp.x(i), ...t };
-    }).filter((t) => t.x > 14 && t.x < f.plotW - 4);
+    return seen.map((i, k) => ({ i, x: vp.x(i), ...tickText(bars[i].t, this.weights[i], o.interval, k === 0 && !hasYear) }));
   }
 
   /* ---------- 主画布 ---------- */
 
   #paintMain(pen, f) {
-    const { theme, o } = this;
+    const { theme } = this;
     pen.begin(f.w, f.h, theme.font);
     const rule = theme.get('rule'), faint = theme.get('rule-2'), dim = theme.get('ink-3');
     for (const p of f.panes) p.ticks.forEach((t) => pen.hline(0, f.plotW, t.y, faint));
@@ -661,8 +661,7 @@ export class KLineChart {
     this.#paintTimeAxis(pen, f);
     this.#paintTags(pen, f, f.panes[0]);
 
-    if (!this.bars.length) pen.text('暂无 K 线数据', f.plotW / 2, f.plotH / 2, { size: 14, color: theme.get('ink-3'), align: 'center' });
-    void o;
+    if (!this.bars.length) pen.text('暂无 K 线数据', f.plotW / 2, f.plotH / 2, { size: 14, color: dim, align: 'center' });
   }
 
   #paintTimeAxis(pen, f) {
@@ -693,23 +692,22 @@ export class KLineChart {
       paintLine(pen, closes, wide, { color, width: 1.75 });
     } else paintCandles(pen, c, o.type);
 
-    pane.studies.forEach((st) => this.#paintStudy(pen, st, wide));
-    pane.compare.forEach((k) => paintLine(pen, k.values, wide, { color: theme.get(k.color), width: 1.75 }));
-    if (!o.compact) this.#paintExtremes(pen, f, s);
-    this.#paintMarks(pen, pane);
-
     for (const t of pane.tags) {
       if (t.last) pen.hline(0, f.plotW, t.y, withAlpha(t.bg, 0.75), { dash: [2, 3] });
       else if (t.line && t.lineY != null) pen.hline(0, f.plotW, t.lineY, t.bg, { dash: [6, 4] });
     }
+    pane.studies.forEach((st) => this.#paintStudy(pen, st, wide));
+    pane.compare.forEach((k) => paintLine(pen, k.values, wide, { color: theme.get(k.color), width: 1.75 }));
+    if (!o.compact) this.#paintExtremes(pen, f, pane);
+    this.#paintMarks(pen, pane);
   }
 
   #paintClouds(pen, st, c) {
-    const { theme } = this;
+    const { theme, vp } = this;
     for (const l of st.lines) {
       if (l.style !== 'cloud') continue;
-      const [a, b] = l.values2 ? [l.values, l.values2] : [];
-      if (a) paintCloud(pen, a, b, c, { above: withAlpha(theme.get('rise'), 0.12), below: withAlpha(theme.get('fall'), 0.12) });
+      const i1 = Math.min(l.values.length - 1, Math.ceil(vp.right));
+      paintCloud(pen, l.values, l.values2, { ...c, i1 }, { above: withAlpha(theme.get('rise'), 0.12), below: withAlpha(theme.get('fall'), 0.12) });
     }
   }
 
@@ -724,14 +722,8 @@ export class KLineChart {
         const byBar = (i) => (isUp(view, i) ? rise : fall);
         const colorAt = l.sign ? bySign : l.byBar || l.updown ? byBar : () => color;
         paintBars(pen, l.values, c, { colorAt, ratio: l.byBar ? 1 : 0.6 });
-      } else if (l.style === 'dots') {
-        const colorAt = l.updown ? (i, v) => (v <= view[i].c ? rise : fall) : () => color;
-        paintDots(pen, l.values, c, { colorAt });
-      } else if (l.updown) {
-        const side = (up) => l.values.map((v, i) => (v <= view[i].c === up ? v : NaN));
-        paintLine(pen, side(true), c, { color: rise });
-        paintLine(pen, side(false), c, { color: fall });
-      } else paintLine(pen, l.values, c, { color, dash: l.dash });
+      } else if (l.style === 'dots') paintDots(pen, l.values, c, { colorAt: () => color });
+      else paintLine(pen, l.values, c, { color });
     }
   }
 
@@ -747,8 +739,9 @@ export class KLineChart {
   }
 
   /** 画面内最高、最低价的引线标注 */
-  #paintExtremes(pen, f, s) {
-    const { vp, view, theme, dp, o } = this;
+  #paintExtremes(pen, f, pane) {
+    const { vp, view, theme, o } = this;
+    const s = pane.scale;
     const [a, b] = vp.inside();
     if (b - a < 2) return;
     const lineType = o.type === 'line' || o.type === 'area';
@@ -759,12 +752,17 @@ export class KLineChart {
       if (view[i][lk] < (view[lo]?.[lk] ?? Infinity)) lo = i;
     }
     if (hi < 0 || hi === lo) return;
-    for (const [i, k] of [[hi, hk], [lo, lk]]) {
+    for (const [i, k, side] of [[hi, hk, -1], [lo, lk, 1]]) {
       const x = vp.x(i), y = s.y(view[i][k]);
-      const left = x > f.plotW / 2;
-      const d = left ? -1 : 1;
+      const text = pane.show(view[i][k]);
+      const w = 19 + pen.textWidth(text, 12);
+      // 朝空的一侧引线；两侧都被买卖点或价格线名称占着就不标，免得叠在一起
+      const free = (d) => !pane.marks.some((m) => m.side === side && (vp.x(m.i) - x) * d > 0 && (vp.x(m.i) - x) * d < w + 12)
+        && !pane.tags.some(({ name: t }) => t && y > t.y - 8 && y < t.y + t.h + 8 && (d < 0 ? x - w < t.x + t.w + 4 : x < t.x + t.w));
+      const d = [x > f.plotW / 2 ? -1 : 1, x > f.plotW / 2 ? 1 : -1].find(free);
+      if (!d) continue;
       pen.hline(Math.min(x + d * 3, x + d * 15), Math.max(x + d * 3, x + d * 15), y, theme.get('ink-3'));
-      pen.text(fmt.num(view[i][k], dp), x + d * 19, y, { color: theme.get('ink-2'), align: left ? 'right' : 'left', halo: withAlpha(theme.get('bg'), 0.85) });
+      pen.text(text, x + d * 19, y, { color: theme.get('ink-2'), align: d < 0 ? 'right' : 'left', halo: withAlpha(theme.get('bg'), 0.85) });
     }
   }
 
@@ -812,39 +810,35 @@ export class KLineChart {
     f.grips = [];
     for (const t of pane.tags) {
       pen.tag(t.text, f.plotW + 1, t.at, { w: f.w - f.plotW - 1, h: TAG, bg: t.bg, pad: 5, r: 0 });
-      if (t.line) this.#paintLineTag(pen, f, t, theme);
+      if (t.name) this.#paintLineTag(pen, f, t);
     }
   }
 
-  /** 价格线在绘图区右端的名称牌；可拖动的带抓手 */
-  #paintLineTag(pen, f, t, theme) {
-    const drag = typeof t.line.onDrag === 'function';
-    const text = `${t.off}${t.line.label ?? ''}`;
-    if (!text && !drag) return;
-    const tw = text ? pen.textWidth(text, 12) : 0;
-    const w = tw + 12 + (drag ? (text ? 11 : 4) : 0);
-    const x = f.plotW - w - 5;
-    pen.rect(x, t.at - TAG / 2, w, TAG, withAlpha(theme.get('raised'), 0.94), { r: 2, border: t.bg });
-    if (text) pen.text(text, x + 6, t.at, { color: theme.get('ink') });
-    if (drag) {
-      const gx = x + w - 9;
-      for (const dx of [0, 3.5]) for (const dy of [-4, 0, 4]) pen.rect(gx + dx - 0.75, t.at + dy - 0.75, 1.5, 1.5, theme.get('ink-3'));
-      f.grips.push({ id: t.id, line: t.line, x, y: t.at - TAG / 2, w, h: TAG, lineY: t.lineY });
-    }
+  /** 价格线的名称牌；可拖动的带抓手 */
+  #paintLineTag(pen, f, { name, line, id, at, lineY, bg }) {
+    const { theme } = this;
+    const { text, drag, x, y, w, h } = name;
+    pen.rect(x, y, w, h, withAlpha(theme.get('raised'), 0.94), { r: 2, border: bg });
+    if (text) pen.text(text, x + 6, at, { color: theme.get('ink') });
+    if (!drag) return;
+    for (const dx of [-9, -5.5]) for (const dy of [-4, 0, 4]) pen.rect(x + w + dx - 0.75, at + dy - 0.75, 1.5, 1.5, theme.get('ink-3'));
+    f.grips.push({ id, line, x, y, w, h, lineY });
   }
 
   /** 触屏上能直接拖的区域要关掉页面滚动，用透明元素盖住这些位置 */
   #placeHots(f) {
     const wanted = [
-      ...f.panes.slice(1).map((p) => [f.plotW / 2 - 32, p.top - 12, 64, 24]),
-      ...(f.grips ?? []).map((g) => [g.x - 6, g.y - 11, g.w + 12, g.h + 22]),
+      ...f.panes.slice(1).map((p) => ['kl-hot sep', f.plotW / 2 - 32, p.top - 12, 64, 24]),
+      ...f.grips.map((g) => ['kl-hot', g.x - 6, g.y - 11, g.w + 12, g.h + 22]),
     ];
     const { hots } = this;
-    while (hots.children.length < wanted.length) hots.append(Object.assign(document.createElement('i'), { className: 'kl-hot' }));
+    while (hots.children.length < wanted.length) hots.append(document.createElement('i'));
     while (hots.children.length > wanted.length) hots.lastChild.remove();
-    wanted.forEach(([x, y, w, h], i) => {
-      const css = `left:${Math.round(x)}px;top:${Math.round(y)}px;width:${Math.round(w)}px;height:${Math.round(h)}px`;
-      if (hots.children[i].style.cssText !== css) hots.children[i].style.cssText = css;
+    wanted.forEach(([name, ...rect], i) => {
+      const el = hots.children[i];
+      const css = ['left', 'top', 'width', 'height'].map((k, j) => `${k}:${Math.round(rect[j])}px`).join(';');
+      if (el.className !== name) el.className = name;
+      if (el.kl !== css) el.style.cssText = el.kl = css;
     });
   }
 
@@ -853,10 +847,12 @@ export class KLineChart {
   #paintOver(pen, f, still = false) {
     const { theme } = this;
     pen.begin(f.w, f.h, theme.font);
+    this.at = null;
     if (!this.bars.length) return;
     const at = still ? null : this.crossAt(f);
     this.#paintDrawings(pen, f, still);
     if (this.dragLine && !still) this.#paintDragLine(pen, f);
+    if (this.sepAt && !still) pen.hline(0, f.w, f.panes[this.sepAt]?.top ?? 0, theme.get('teal'), { lw: 2 });
     if (at) this.#paintCross(pen, f, at);
     this.#paintLegends(pen, f, clamp(at ? at.i : this.bars.length - 1, 0, this.bars.length - 1));
     if (at) this.#paintMarkTip(pen, f, at);
@@ -907,29 +903,25 @@ export class KLineChart {
 
   #paintLegends(pen, f, i) {
     const { theme } = this;
+    const { size, row, key, pad } = f.legend;
     const veil = withAlpha(theme.get('bg'), 0.8);
     for (const p of f.panes) {
-      if (!p.items.length) continue;
-      const widths = [];
-      const rows = Math.max(1, Math.floor((p.h - 4) / ROW)); // 面板压得太矮时只留放得下的行
+      const rows = Math.max(1, Math.floor((p.h - 4) / row)); // 面板压得太矮时只留放得下的行
       const items = p.items.filter((it) => it.row < rows);
-      const draw = (it, y) => {
+      const yOf = (it) => p.top + row / 2 + 3.5 + it.row * row;
+      const widths = [];
+      items.forEach((it) => { widths[it.row] = it.x + it.w; });
+      widths.forEach((w, k) => pen.rect(4, yOf({ row: k }) - row / 2, w + 8, row, veil));
+      for (const it of items) {
+        const y = yOf(it);
         let x = 8 + it.x;
         if (it.color) {
-          pen.rect(x, y - 1, 9, 2, theme.get(it.color));
-          x += 13;
+          pen.rect(x, y - 1, key, 2, theme.get(it.color));
+          x += pad;
         }
-        if (it.name) {
-          pen.text(it.name, x, y, { size: 13, color: theme.get(it.text ? 'ink-2' : 'ink-3') });
-          x += it.nameW;
-        }
-        if (it.text) x += pen.text(it.text(i), x, y, { size: 13, color: theme.get(it.tone(i)) });
-        return x;
-      };
-      const yOf = (row) => p.top + 13 + row * ROW;
-      items.forEach((it) => { widths[it.row] = Math.max(widths[it.row] ?? 0, it.x + (it.color ? 13 : 0) + it.nameW + (it.slot ?? 0)); });
-      widths.forEach((w, row) => pen.rect(4, yOf(row) - ROW / 2, w + 8, ROW, veil));
-      items.forEach((it) => draw(it, yOf(it.row)));
+        if (it.name) pen.text(it.name, x, y, { size, color: theme.get(it.text ? 'ink-2' : 'ink-3') });
+        if (it.text) pen.text(it.text(i), x + it.nameW, y, { size, color: theme.get(it.tone(i)) });
+      }
     }
   }
 
@@ -960,9 +952,10 @@ export class KLineChart {
     pen.hline(0, f.plotW, y, color, { lw: 1.5 });
     const last = this.bars[this.bars.length - 1].c;
     const text = `${g.line.label ?? ''} ${fmt.spct(g.price / last - 1)}`.trim();
-    const w = pen.textWidth(text, 12) + 14;
-    pen.rect(f.plotW - w - 5, y - TAG / 2, w, TAG, theme.get('raised'), { r: 2, border: color });
-    pen.text(text, f.plotW - w + 2, y, { color: theme.get('ink') });
+    const w = pen.textWidth(text, 12) + 12;
+    const x = this.input.touch ? f.plotW - w - 5 : 6; // 手指会挡住左端，触屏上改在右边显示
+    pen.rect(x, y - TAG / 2, w, TAG, theme.get('raised'), { r: 2, border: color });
+    pen.text(text, x + 6, y, { color: theme.get('ink') });
     pen.tag(pane.show(g.price), f.plotW + 1, y, { w: f.w - f.plotW - 1, h: TAG, bg: color, pad: 5, r: 0 });
   }
 
@@ -1126,7 +1119,9 @@ export class KLineChart {
       const h = pane === f.panes[0] || tall ? hitShape(shape, x, y, { tol, selected: id === this.selected }) : null;
       if (h) return { kind: 'drawing', id, pane, ...h };
     }
-    const grip = (f.grips ?? []).find((g) => (g.lineY != null && Math.abs(y - g.lineY) <= tol) || (x >= g.x - tol && y >= g.y - tol && y <= g.y + g.h + tol));
+    // 触屏上只认名称牌：线太长，按到就算会抢走平移和页面滚动
+    const grip = f.grips.find((g) => x <= g.x + g.w + tol && y >= g.y - tol && y <= g.y + g.h + tol)
+      ?? (this.input.touch ? null : f.grips.find((g) => g.lineY != null && Math.abs(y - g.lineY) <= tol));
     if (grip) return { kind: 'line', grip, pane };
     return { kind: 'plot', pane };
   }
@@ -1142,6 +1137,12 @@ export class KLineChart {
         this.hoverKey = key;
         o.onHover(at ? { bar: this.bars[i], index: i, x: at.x, y: at.y } : null);
       }
+    }
+    this.host.classList.toggle('kl-grab', !!(o.tool || this.selected)); // 画线时整块关掉页面滚动
+    const step = o.tool ? this.pending?.points.length ?? 0 : -1;
+    if (step !== this.stepKey) {
+      this.stepKey = step;
+      o.onStep?.(step);
     }
     if (!o.onSelect) return;
     const d = this.drawings.find((x) => x.id === this.selected);
@@ -1209,8 +1210,8 @@ export class KLineChart {
   visible() {
     const { vp, bars } = this;
     const [a, b] = vp.inside();
-    if (!bars.length || b < a) return { from: NaN, to: NaN, count: 0, pinned: true };
-    return { from: bars[a].t, to: bars[b].t, count: b - a + 1, pinned: vp.pinned };
+    if (!bars.length || b < a) return { from: NaN, to: NaN, count: 0 };
+    return { from: bars[a].t, to: bars[b].t, count: b - a + 1 };
   }
 
   hover(t) {
@@ -1248,7 +1249,24 @@ export class KLineChart {
     return new Promise((done) => out.ctx.canvas.toBlob(done, 'image/png'));
   }
 
-  get toolInfo() { return toolOf(this.o.tool); }
+  autoScale(pane) {
+    pane.scale.manual = false;
+    this.loose = true;
+    this.invalidate(MAIN);
+  }
+
+  resetPanes() {
+    this.share.clear();
+    this.invalidate(MAIN);
+  }
+
+  /** 放弃没画完的图形；本来就没开始画时退出画线工具 */
+  cancelTool() {
+    const started = !!this.pending;
+    this.pending = null;
+    this.invalidate(OVER);
+    if (!started) this.o.onToolDone?.(null);
+  }
 
   get api() {
     return {

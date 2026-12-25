@@ -94,8 +94,8 @@ export function rma(x, n) {
   n = Math.floor(n);
   if (!(n >= 1) || from + n > a.length) return out;
   let s = 0;
-  for (let i = from; i < from + n; i++) s += isNum(a[i]) ? a[i] : 0;
-  let prev = s / n;
+  for (let i = from; i < from + n; i++) s += isNum(a[i]) ? a[i] - a[from] : 0;
+  let prev = a[from] + s / n;
   out[from + n - 1] = prev;
   for (let i = from + n; i < a.length; i++) {
     if (isNum(a[i])) prev += (a[i] - prev) / n;
@@ -480,11 +480,11 @@ export function vwap(bars, n) {
     return zip(rollSum(pv, Math.floor(n)), rollSum(v, Math.floor(n)), (a, b, i) => (b === 0 ? avg[i] : a / b));
   }
   const day = tp.length && isIntraday(bars) ? sessions(bars) : null, out = nans(tp.length);
-  let sp = 0, sv = 0, st = 0, cnt = 0;
+  let sp = 0, sv = 0, avg = 0, cnt = 0;
   for (let i = 0; i < tp.length; i++) {
-    if (day && i && day[i] !== day[i - 1]) sp = sv = st = cnt = 0;
-    sp += pv[i]; sv += v[i]; st += tp[i]; cnt++;
-    out[i] = sv > 0 ? sp / sv : st / cnt;
+    if (day && i && day[i] !== day[i - 1]) sp = sv = avg = cnt = 0;
+    sp += pv[i]; sv += v[i]; avg += (tp[i] - avg) / ++cnt;
+    out[i] = sv > 0 ? sp / sv : avg;
   }
   return out;
 }

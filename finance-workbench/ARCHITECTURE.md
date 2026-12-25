@@ -297,7 +297,7 @@ parse(text)→{header,rows} stringify(rows,cols) parseBars(text)→{bars,format,
 
 ## 9. 测试与自查
 
-- 单元测试：`node --test finance-workbench/tests/`
+- 单元测试：`node --test "finance-workbench/tests/*.test.mjs"`
 - 看页面：`node finance-workbench/tests/tools/shot.mjs <pageId> [--w 1280] [--h 900] [--dark] [--touch] [--full] [--empty] [--out 路径] [--do "js 表达式"]`，会打印控制台错误和横向溢出。自带临时服务器，不用先启动什么。
 - 较长的交互脚本：`import { open } from '…/tests/tools/browser.mjs'`，`const { page, sleep, errors, shot, overflow, close } = await open('ledger', { w: 390 })`。
 - 不要留常驻的服务器进程。

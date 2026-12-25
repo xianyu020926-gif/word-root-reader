@@ -204,47 +204,50 @@ function volumeBase(inst) {
   return 0;
 }
 
-/** 某日 1440 个分钟点的路径，严格满足当日 OHLC */
+/**
+ * 某日 1440 个分钟点的路径，严格满足当日 OHLC。
+ * 先走一条随机路径定出高低点出现的时刻，再把它按 开盘→第一个极值→第二个极值→收盘 分段拉到位；
+ * 越过高低价的部分向内折返，不截断，所以不会出现平线。
+ */
 const pathCache = new Map();
 function dayPath(symbol, i) {
   const key = `${symbol}|${i}`;
   if (pathCache.has(key)) return pathCache.get(key);
   const d = daily(symbol);
   const O = d.o[i], H = d.h[i], L = d.l[i], C = d.c[i];
-  const r = mulberry(hash(`path:${key}`));
-  const w = new Float64Array(MIN + 1);
-  let x = 0, m = 0;
-  for (let k = 1; k <= MIN; k++) {
-    m = 0.985 * m + gauss(r);
-    w[k] = x += m;
-  }
-  const end = w[MIN];
-  let hi = -Infinity, lo = Infinity, hiK = 1, loK = 1;
-  for (let k = 0; k <= MIN; k++) {
-    w[k] -= (end * k) / MIN;
-    if (k > 0 && k < MIN) {
-      if (w[k] > hi) { hi = w[k]; hiK = k; }
-      if (w[k] < lo) { lo = w[k]; loK = k; }
-    }
-  }
-  const spread = Math.max(H - L, 1e-12);
-  const scale = (spread * 0.9) / Math.max(hi - lo, 1e-9);
   const p = new Float64Array(MIN + 1);
-  let pmax = -Infinity, pmin = Infinity;
-  for (let k = 0; k <= MIN; k++) {
-    p[k] = O + ((C - O) * k) / MIN + w[k] * scale;
-    if (p[k] > pmax) { pmax = p[k]; hiK = k; }
-    if (p[k] < pmin) { pmin = p[k]; loK = k; }
-  }
-  const top = Math.max(O, C), bot = Math.min(O, C);
-  const up = pmax > top ? (H - top) / (pmax - top) : 0;
-  const dn = pmin < bot ? (bot - L) / (bot - pmin) : 0;
-  for (let k = 0; k <= MIN; k++) {
-    if (p[k] > top) p[k] = top + (p[k] - top) * up;
-    else if (p[k] < bot) p[k] = bot - (bot - p[k]) * dn;
-  }
-  if (pmax <= top && H > top) p[hiK > 0 && hiK < MIN ? hiK : MIN >> 1] = H;
-  if (pmin >= bot && L < bot) p[loK > 0 && loK < MIN ? loK : MIN >> 2] = L;
+  if (H > L) {
+    const r = mulberry(hash(`path:${key}`));
+    const sd = (H - L) / 1.7 / Math.sqrt(MIN); // 布朗运动的期望振幅约为标准差的 1.6 倍
+    const w = new Float64Array(MIN + 1);
+    let busy = 0;
+    for (let k = 1; k <= MIN; k++) {
+      busy = 0.98 * busy + 0.09 * gauss(r);
+      w[k] = w[k - 1] + sd * Math.exp(busy - 0.1) * gauss(r);
+    }
+    const lean = (C - O - w[MIN]) / MIN;
+    let hiK = 0, loK = 0;
+    for (let k = 1; k <= MIN; k++) {
+      const x = w[k] + lean * k;
+      if (x > w[hiK] + lean * hiK) hiK = k;
+      if (x < w[loK] + lean * loK) loK = k;
+    }
+    const near = () => 1 + Math.floor(90 * r());
+    const place = (k, target) => (target === O && k < MIN / 2 ? 0 : target === C ? MIN : target === O ? 0 : k === 0 ? near() : k === MIN ? MIN - near() : k);
+    hiK = place(hiK, H);
+    loK = place(loK, L);
+    if (hiK === loK) loK += loK > MIN / 2 ? -7 : 7;
+    const knots = [[0, O], ...[[hiK, H], [loK, L]].filter(([k]) => k > 0 && k < MIN).sort((x, y) => x[0] - y[0]), [MIN, C]];
+    for (let j = 1; j < knots.length; j++) {
+      const [k0, a] = knots[j - 1], [k1, b] = knots[j];
+      const fix = (b - a - (w[k1] - w[k0])) / (k1 - k0);
+      for (let k = k0; k < k1; k++) {
+        let x = a + w[k] - w[k0] + fix * (k - k0);
+        for (let n = 0; (x > H || x < L) && n < 20; n++) x = x > H ? 2 * H - x : 2 * L - x;
+        p[k] = Math.min(H, Math.max(L, x));
+      }
+    }
+  } else p.fill(O);
   p[0] = O;
   p[MIN] = C;
   if (pathCache.size > 900) pathCache.delete(pathCache.keys().next().value);

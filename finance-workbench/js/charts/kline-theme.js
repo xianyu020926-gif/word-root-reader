@@ -45,6 +45,7 @@ export class Theme {
 
     const changed = () => {
       this.colors.clear();
+      this.family = null;
       onChange();
     };
     this.observer = new MutationObserver(changed);
@@ -80,7 +81,7 @@ export class Theme {
   }
 
   get font() {
-    return getComputedStyle(this.box).fontFamily || 'sans-serif';
+    return (this.family ??= getComputedStyle(this.box).fontFamily || 'sans-serif');
   }
 
   destroy() {

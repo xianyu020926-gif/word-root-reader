@@ -135,8 +135,27 @@ export function niceTicks(min, max, n = 5, integer = false) {
   return multiples(step, Math.ceil(min / step - 1e-9), Math.floor(max / step + 1e-9));
 }
 
+/** [lo, hi] 之内的整齐刻度：3 到 most 个里取最多的；这个范围凑不出来时宁可略多，不少于 3 个 */
+function ticksWithin(lo, hi, most, integer) {
+  let best = null;
+  const base = Math.floor(Math.log10((hi - lo) / most)) - 1;
+  for (let e = base; e <= base + 3; e++) {
+    for (const s of [1, 2, 2.5, 5]) {
+      const step = clean(s * 10 ** e);
+      if (!(step > 0) || (integer && !Number.isInteger(step))) continue;
+      const ticks = multiples(step, Math.ceil(lo / step - 1e-9), Math.floor(hi / step + 1e-9));
+      const n = ticks.length;
+      let score = n - 1000;
+      if (n > most) score = -n;
+      else if (n >= 3) score = n - (s === 2.5 ? 0.5 : 0);
+      if (!best || score > best.score) best = { score, ticks };
+    }
+  }
+  return best?.ticks ?? [];
+}
+
 /**
- * 给数据挑一条纵轴：返回 {lo, hi, ticks}，刻度 3 到 maxTicks 个。
+ * 给数据挑一条纵轴：返回 {lo, hi, ticks}，刻度 3 到 maxTicks 个（个别范围最多 5 个）。
  * 优先让上下边正好落在刻度上；这样会浪费太多空间时，改成数据两端各留一点、刻度落在里面。
  */
 export function niceDomain(min, max, maxTicks = 6, integer = false) {
@@ -172,9 +191,7 @@ export function niceDomain(min, max, maxTicks = 6, integer = false) {
   let hi = max + span * 0.05;
   if (min >= 0 && lo < 0) lo = 0;
   if (max <= 0 && hi > 0) hi = 0;
-  let ticks = niceTicks(lo, hi, top - 1, integer);
-  if (ticks.length > top) ticks = niceTicks(lo, hi, top - 2, integer);
-  return { lo, hi, ticks };
+  return { lo, hi, ticks: ticksWithin(lo, hi, top, integer) };
 }
 
 /** 对数轴刻度：跨度够大用 1-2-5 或整十倍，跨度小退回等差 */
@@ -232,6 +249,28 @@ export function tidyLabels(labels) {
     if (!p) return s;
     return p[1] + (keep ? `.${p[2].slice(0, keep).padEnd(keep, '0')}` : '') + p[3];
   });
+}
+
+/**
+ * 等距刻度的文字是否如实：格式函数小数位不够时，12.5% 会写成 13%，刻度读起来忽大忽小。
+ * 重复或间隔不匀返回 false；单位不统一（5,000 与 1 万）时不判断。
+ */
+export function honestLabels(labels) {
+  if (new Set(labels).size < labels.length) return false;
+  if (labels.length < 3) return true;
+  const shown = labels.filter((t) => /[1-9]/.test(t));
+  if (new Set(shown.map((t) => t.replace(/[\d.,+−-]/g, ''))).size > 1) return true;
+  const v = labels.map((t) => Number(t.replace(/−/g, '-').replace(/[^\d.-]/g, '')));
+  if (!v.every(Number.isFinite)) return true;
+  const gaps = v.slice(1).map((x, i) => x - v[i]);
+  return Math.max(...gaps) - Math.min(...gaps) <= Math.abs(gaps[0]) * 0.02 + 1e-9;
+}
+
+/** 色阶两端往外取整，图例上好读 */
+export function niceCeil(v) {
+  if (!(v > 0)) return 0;
+  const mag = 10 ** Math.floor(Math.log10(v));
+  return clean([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => s * mag >= v * (1 - 1e-9)) * mag);
 }
 
 /* ---------- 比例尺 ---------- */
@@ -358,22 +397,24 @@ function tickText(t, unit, prev, offset) {
 /**
  * 时间刻度：不超过 maxCount 个，粒度自动在 分钟/小时/日/周/月/年 之间选。
  * 返回 {unit, step, ticks:[{t,label,major}]}；major 表示带着年份（分时图是日期）的那个。
+ * 数据从 1 月 2 日开始时，也在起点标出这一年：比起点早不超过跨度 1% 的刻度收到起点上。
  */
 export function timeTicks(min, max, maxCount = 6, { offset = 0, minUnit = 'min' } = {}) {
   if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) return { unit: 'day', step: 1, ticks: [] };
   const start = LADDER.findIndex(([u]) => u === minUnit);
+  const early = min - (max - min) * 0.01;
   let chosen = LADDER.at(-1);
   for (let i = Math.max(0, start); i < LADDER.length; i++) {
     const [unit, n, size] = LADDER[i];
     if ((max - min) / size > maxCount + 1) continue;
-    if (ticksAt(min, max, unit, n, offset).length <= maxCount) {
+    if (ticksAt(early, max, unit, n, offset).length <= maxCount) {
       chosen = LADDER[i];
       break;
     }
   }
   const [unit, n] = chosen;
-  const at = ticksAt(min, max, unit, n, offset);
-  return { unit, step: n, ticks: at.map((t, i) => ({ t, ...tickText(t, unit, at[i - 1], offset) })) };
+  const at = ticksAt(early, max, unit, n, offset);
+  return { unit, step: n, ticks: at.map((t, i) => ({ t: Math.max(t, min), ...tickText(t, unit, at[i - 1], offset) })) };
 }
 
 /* ---------- 标签 ---------- */
@@ -425,14 +466,17 @@ export function thinLabels(pos, widths, lo = -Infinity, hi = Infinity, gap = 10)
 const CJK = '\\u2e80-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef';
 const PIECES = new RegExp(`[${CJK}]|[^\\s${CJK}]+|\\s+`, 'g');
 
+/** 可断行的最小单位：汉字一个一个，数字和西文整段 */
+export const pieces = (text) => String(text ?? '').match(PIECES) ?? [];
+
 /**
- * 折成至多 maxLines 行、每行不超过 maxW，各行尽量等长；折不下返回 null。
+ * 折成至多 maxLines 行、每行不超过 maxW，各行尽量等长（分不匀时上行长一些）；折不下返回 null。
  * 中文可在任意字后断行，西文按词断。
  */
 export function wrapText(text, maxW, maxLines, measure) {
   const s = String(text ?? '').trim();
   if (measure(s) <= maxW) return [s];
-  const parts = s.match(PIECES) ?? [];
+  const parts = pieces(s);
   const line = (a, b) => parts.slice(a, b).join('').trim();
   const split = (a, n) => {
     if (n === 1) {
@@ -447,7 +491,7 @@ export function wrapText(text, maxW, maxLines, measure) {
       const rest = split(b, n - 1);
       if (!rest) continue;
       const max = Math.max(w, rest.max);
-      if (!best || max < best.max - 0.01) best = { max, lines: [head, ...rest.lines] };
+      if (!best || max < best.max + 0.01) best = { max, lines: [head, ...rest.lines] };
     }
     return best;
   };
@@ -753,7 +797,8 @@ export function neighbor(points, i, key) {
 export function placeTip({ ax, ay, w, h, vw, vh, touch = false, gap = 14, pad = 8 }) {
   let x = ax + gap;
   if (x + w > vw - pad) x = ax - gap - w;
-  if (x < pad) x = clamp(ax - w / 2, pad, Math.max(pad, vw - pad - w));
+  if (x < pad) x = ax - w / 2;
+  x = clamp(x, pad, Math.max(pad, vw - pad - w));
   let y = touch ? ay - h - 28 : ay - h / 2;
   y = clamp(y, pad, Math.max(pad, vh - pad - h));
   return { x, y };

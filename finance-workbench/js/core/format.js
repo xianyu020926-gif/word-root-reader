@@ -68,6 +68,8 @@ export const daysBetween = (a, b) => utcDay(b) - utcDay(a);
 export const ym = s => String(s ?? '').slice(0, 7);
 
 export const dir = x => (!ok(x) || x === 0 ? 'flat' : x > 0 ? 'up' : 'down');
+/** 涨跌幅的方向：四舍五入后是 0.00% 就算平盘 */
+export const pctDir = x => dir(Math.round(x * 1e4));
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 let seq = 0;

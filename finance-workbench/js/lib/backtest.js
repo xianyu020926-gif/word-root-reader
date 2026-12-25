@@ -28,7 +28,7 @@ function walk(n, fn) {
 /** 按差值的正负持多或持空；恰好为零时维持原仓位，预热期空仓。 */
 const bySign = diff => walk(diff.length, i => (isNum(diff[i]) ? Math.sign(diff[i]) || undefined : 0));
 
-export const STRATEGIES = [
+const BUILTIN = [
   {
     key: 'smaCross', name: '双均线交叉', desc: '短期均线在长期均线上方时做多，跌到下方时离场或做空。趋势行情有效，横盘时会反复亏小钱。',
     params: [P('fast', '短均线', 10, 2, 120), P('slow', '长均线', 30, 5, 250)],
@@ -184,8 +184,14 @@ export const STRATEGIES = [
   },
 ];
 
-export const findStrategy = key => STRATEGIES.find(s => s.key === key);
 export const defaultParams = s => Object.fromEntries((s?.params || []).map(p => [p.key, p.def]));
+
+/** 内置策略。signal(bars, params) 会补齐缺省参数，返回与 bars 等长的目标仓位（-1…1）。 */
+export const STRATEGIES = BUILTIN.map(s => ({
+  ...s, signal: (bars, params) => s.signal(Array.isArray(bars) ? bars : [], { ...defaultParams(s), ...params }),
+}));
+
+export const findStrategy = key => STRATEGIES.find(s => s.key === key);
 
 /** 把 target 数组、target 函数、策略对象或策略 key 统一成目标仓位数组。 */
 function resolveTarget({ bars, target, strategy, params }) {
@@ -222,11 +228,11 @@ export function run(options = {}) {
 
   const settle = (i, amount, price, cost, reason, open = false) => {
     const s = Math.sign(qty), share = openCost * amount / Math.abs(qty);
-    const pnl = s * amount * (price - avg) - cost - share;
+    const pnl = s * amount * (price - avg) - cost - share, top = Math.max(hi, price), bottom = Math.min(lo, price);
     trades.push({
       side: s > 0 ? 'long' : 'short', entryT: bars[entryAt].t, entryPrice: avg, exitT: bars[i].t, exitPrice: price, qty: amount,
       pnl, ret: pnl / (avg * amount), bars: i - entryAt,
-      mae: Math.min(0, s > 0 ? lo / avg - 1 : 1 - hi / avg), mfe: Math.max(0, s > 0 ? hi / avg - 1 : 1 - lo / avg),
+      mae: Math.min(0, s > 0 ? bottom / avg - 1 : 1 - top / avg), mfe: Math.max(0, s > 0 ? top / avg - 1 : 1 - bottom / avg),
       cost: cost + share, reason, open, entryIndex: entryAt, exitIndex: i,
     });
     return share;
@@ -243,7 +249,6 @@ export function run(options = {}) {
       openCost += cost;
       qty += delta;
     } else {
-      hi = Math.max(hi, price); lo = Math.min(lo, price);
       openCost -= settle(i, amount, fill, cost, reason);
       qty = amount === Math.abs(qty) ? 0 : qty + delta;
       if (!qty) openCost = avg = 0;
@@ -255,7 +260,7 @@ export function run(options = {}) {
     if (!w) return;
     const worth = cash + qty * price;
     let want = worth > 0 ? w * size * worth / (price * (1 + slip) * (1 + fee)) : 0;
-    if (lot > 0) want = Math.trunc(want / lot + 1e-9) * lot;
+    if (lot > 0) want = Math.sign(want) * Math.floor(Math.abs(want) / lot + 1e-9) * lot;
     const delta = want - qty;
     if (Math.abs(delta) * price > worth * 1e-9) fillOrder(i, price, delta, want ? '减仓' : '信号平仓');
   };
@@ -305,7 +310,7 @@ export function run(options = {}) {
     if (exec === 'close') {
       if (qty && guarded && !exitAtOpen(i)) exitIntrabar(i);
       if (qty) { hi = Math.max(hi, b.h); lo = Math.min(lo, b.l); }
-      follow(i, b.c, goal[i]);
+      if (!closeOut || i < n - 1) follow(i, b.c, goal[i]);
     } else {
       const w = i ? goal[i - 1] : 0;
       const stopped = qty && guarded && Math.sign(w) === Math.sign(qty) && exitAtOpen(i);
@@ -535,6 +540,7 @@ function tokenize(text) {
     if (isDigit(i) || (s[i] === '.' && isDigit(i + 1))) {
       while (isDigit(i)) i++;
       if (s[i] === '.') { i++; while (isDigit(i)) i++; }
+      if (/^[eE]$/.test(s[i] ?? '') && (isDigit(i + 1) || (/^[+-]$/.test(s[i + 1] ?? '') && isDigit(i + 2)))) { i += 2; while (isDigit(i)) i++; }
       let value = +s.slice(pos, i).join('');
       if (isWord(i) || s[i] === '.') throw new RuleError(`数字“${text.slice(pos, i + 1)}”写法不对`, pos);
       if (s[i] === '%') { value /= 100; i++; }
@@ -574,7 +580,7 @@ function distance(a, b) {
 function closest(word) {
   const names = [...Object.keys(FIELDS), ...Object.keys(FUNCTIONS)];
   const best = names.map(name => [distance(word, name), name]).sort((a, b) => a[0] - b[0])[0];
-  return best[0] <= Math.max(1, Math.floor(word.length / 3)) ? `，是不是想写 ${best[1]}？` : '';
+  return word.length > 2 && best[0] <= Math.ceil(word.length / 3) ? `，是不是想写 ${best[1]}？` : '';
 }
 
 // 语法树节点：{type:'num'|'bool', key, value?, eval(ctx)}。条件在内部用 1、0、NaN（数据不足）三值表示，

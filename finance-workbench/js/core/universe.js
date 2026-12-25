@@ -90,7 +90,7 @@ export const UNIVERSE = [
     ['IDX300', '沪深 300 模拟', 'China 300 (sim)', 4680.25, { factor: 'CN', vol: 0.02 }, '模拟 A 股大盘，跟随市场因子', 'CNY'],
     ['TECH50', '科技 50 模拟', 'China Tech 50 (sim)', 1385.6, { factor: 'CN', beta: 1.35, tilt: ['半导体', '软件与云'], vol: 0.05 }, '模拟科技成长指数', 'CNY'],
     ['SMID500', '中小 500 模拟', 'China Mid-Small 500 (sim)', 7120.4, { factor: 'CN', beta: 1.12, vol: 0.05 }, '模拟中小盘指数', 'CNY'],
-    ['HKIDX', '港股综指模拟', 'Hong Kong Index (sim)', 25840.1, { factor: 'HK', vol: 0.02 }, '模拟港股大盘', 'HKD'],
+    ['HKIDX', '港股综指 模拟', 'Hong Kong Index (sim)', 25840.1, { factor: 'HK', vol: 0.02 }, '模拟港股大盘', 'HKD'],
     ['USX500', '美股 500 模拟', 'US 500 (sim)', 6850.7, { factor: 'US', vol: 0.02 }, '模拟美股大盘', 'USD'],
     ['JPX225', '日股 225 模拟', 'Japan 225 (sim)', 50120.8, { factor: 'JP', vol: 0.02 }, '模拟日股大盘', 'JPY'],
   ].map(row => plain('index', row[6], 2)(row)),

@@ -120,6 +120,7 @@ h4 { font: 600 var(--fs-1)/1.4 var(--sans); }
 .tabs i { margin-left: 6px; color: var(--ink-3); font-style: normal; font-weight: 400; font-size: var(--fs-0); }
 .seg { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; border: 1px solid var(--rule); border-radius: var(--radius); }
 .seg::-webkit-scrollbar { display: none; }
+.field > .seg, .stack > .seg, .panel > .seg { justify-self: start; }
 .seg button { flex: 1 0 auto; min-height: calc(var(--ctl) - 6px); padding: 0 11px; border: 0; border-left: 1px solid var(--rule); background: none; color: var(--ink-2); font-size: var(--fs-0); white-space: nowrap; }
 .seg button:first-child { border-left: 0; }
 .seg button:hover { background: var(--sunken); }
@@ -195,9 +196,9 @@ option { background: var(--bg); color: var(--ink); }
 /* 行情小件 */
 .chg { display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chg i { font-style: normal; font-size: .68em; translate: 0 -1px; }
-.sym { display: inline-grid; padding: 0; border: 0; background: none; text-align: left; line-height: 1.3; }
-.sym span { font-weight: 500; }
-.sym small { color: var(--ink-3); font-size: 13px; }
+.sym { display: inline-block; white-space: nowrap; padding: 0; border: 0; background: none; text-align: left; line-height: 1.3; }
+.sym span { display: block; font-weight: 500; }
+.sym small { display: block; color: var(--ink-3); font-size: 13px; }
 .sym:hover span { color: var(--teal); text-decoration: underline; text-underline-offset: 3px; }
 .src { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--rule); border-radius: 2px; color: var(--ink-3); font-size: 12px; font-weight: 400; line-height: 1.45; vertical-align: 1px; white-space: nowrap; }
 .src-sim { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 45%, transparent); }
@@ -291,6 +292,7 @@ option { background: var(--bg); color: var(--ink); }
   .top { gap: 8px; height: 52px; }
   .tape, .top-q kbd { display: none; }
   .top-q { flex: 1 1 auto; }
+  .top-q .wide { display: none; }
   .view { padding-top: 18px; padding-bottom: 96px; }
   .foot { padding-bottom: 92px; }
   .page { gap: 22px; }
@@ -316,4 +318,5 @@ option { background: var(--bg); color: var(--ink); }
   .tbl-stack td::before { content: attr(data-l); color: var(--ink-3); font-size: 13px; text-align: left; white-space: nowrap; }
   .tbl-stack td:empty { display: none; }
 }
+@media (hover: none) { .keys-only { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

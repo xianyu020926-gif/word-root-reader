@@ -1,1 +1,32 @@
-/* home 页面组 */
+/* 预警中心 */
+.al-rule { font-weight: 500; }
+.al-gap { display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px; white-space: nowrap; }
+.al-gap i { width: 72px; height: 4px; background: var(--teal-wash); border-radius: 2px; overflow: hidden; }
+.al-gap b { display: block; height: 100%; background: var(--teal); }
+.al-gap span { min-width: 58px; }
+.al-tpl { display: flex; flex-wrap: wrap; gap: 6px; }
+.al-tpl button { padding: 3px 10px; min-height: calc(var(--ctl) - 8px); border: 1px solid var(--rule); border-radius: var(--radius); background: none; color: var(--ink-2); font-size: var(--fs-0); }
+.al-tpl button:hover { border-color: var(--teal); color: var(--teal); }
+.al-now { font-size: var(--fs-1); color: var(--ink-2); }
+.al-now strong { color: var(--ink); }
+@media (max-width: 760px) {
+  .al-gap i { display: none; }
+  .al-rule { display: inline-block; min-width: 128px; }
+}
+
+/* 自选 */
+.wl-tabs { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--rule); }
+.wl-tabs .tabs { flex: 1; border-bottom: 0; }
+.wl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: -10px; }
+.wl-add { flex: 0 1 260px; }
+.wl-group { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.wl-group h3 { padding-top: 6px; }
+.wl-range { display: inline-flex; align-items: center; gap: 9px; font-variant-numeric: tabular-nums; font-size: var(--fs-0); }
+.wl-range i { position: relative; width: 72px; height: 2px; background: var(--rule); }
+.wl-range b { position: absolute; top: -4px; width: 3px; height: 10px; margin-left: -1px; background: var(--teal); }
+.wl-note { display: inline-block; max-width: 220px; color: var(--ink-2); font-size: var(--fs-0); }
+.wl-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); }
+.wl-tile { display: grid; gap: 6px; padding: 10px 14px 12px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.wl-tile .ibtn { margin-right: -10px; }
+.wl-plot { display: block; width: 100%; padding: 0; border: 0; background: none; }
+.wl-pick { display: grid; grid-template-columns: 1fr 1fr; }

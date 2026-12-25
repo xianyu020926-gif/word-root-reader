@@ -7,7 +7,19 @@ import htm from './htm.module.js';
 
 const html = htm.bind(h);
 
+/** 属性没变就不重绘（与 preact/compat 的 memo 同义，只做浅比较） */
+function memo(render) {
+  return class Memo extends Component {
+    shouldComponentUpdate(next) {
+      for (const k in next) if (next[k] !== this.props[k]) return true;
+      for (const k in this.props) if (!(k in next)) return true;
+      return false;
+    }
+    render(props) { return h(render, props); }
+  };
+}
+
 export {
-  html, h, render, createContext, Component, Fragment, createRef, cloneElement, toChildArray,
+  html, h, render, createContext, Component, Fragment, createRef, cloneElement, toChildArray, memo,
   useState, useReducer, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext, useErrorBoundary, useId,
 };

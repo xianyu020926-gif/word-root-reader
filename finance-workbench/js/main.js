@@ -5,9 +5,10 @@ import { bootPlatform, usePlatform } from './core/platform.js';
 import { store, useCollection, useDoc, useSync } from './core/store.js';
 import { market, TYPE_NAME, useQuotes } from './core/market.js';
 import { getSymbol, go, setPages, useRoute } from './core/router.js';
-import { fmt, dir, clamp } from './core/format.js';
+import { fmt, pctDir, clamp } from './core/format.js';
 import { demoData } from './core/demo.js';
 import { startAlerts } from './core/alerts.js';
+import { SHORTCUTS } from './core/shortcuts.js';
 import { Button, Icon, IconButton, Loading, Note, openModal, toast } from './ui/kit.js';
 
 setPages(PAGES.map(p => p.id));
@@ -126,8 +127,7 @@ function openPalette() {
   openModal(Palette, { title: '搜索', width: 620, plain: true, onClose: () => { paletteOpen = false; } });
 }
 function showKeys() {
-  const rows = [['⌘K / Ctrl+K 或 /', '搜索标的、页面、操作'], ['G 然后 H', '回到总览'], ['G 然后 M', '行情中心'], ['G 然后 C', 'K 线图表'], ['G 然后 P', '投资组合'], ['G 然后 L', '记账'], ['?', '显示这份列表'], ['图表内 ← →', '平移；+ − 缩放；Delete 删除选中画线'], ['数字框 ↑ ↓', '微调，按住 Shift 为 10 倍步长']];
-  openModal(() => html`<dl class="kv" style="--cols:1">${rows.map(([k, v]) => html`<div key=${k}><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`, { title: '快捷键', width: 460 });
+  openModal(() => html`<dl class="kv" style="--cols:1">${SHORTCUTS.map(([k, v]) => html`<div key=${k}><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`, { title: '快捷键', width: 460 });
 }
 function explainSim() {
   openModal(({ close }) => html`<div class="stack">
@@ -143,7 +143,7 @@ function explainSim() {
 const TAPE = ['IDX300', 'TECH50', 'HKIDX', 'USX500', 'XAU', 'BTC'];
 function Tape() {
   const qs = useQuotes(TAPE);
-  return html`<div class="tape">${qs.map(q => html`<button key=${q.symbol} type="button" onClick=${() => go('chart', { symbol: q.symbol })}><span>${q.name.replace(' 模拟', '')}</span><span>${fmt.price(q.symbol, q.price)}</span><span class=${dir(q.pct)}>${fmt.spct(q.pct)}</span></button>`)}</div>`;
+  return html`<div class="tape">${qs.map(q => html`<button key=${q.symbol} type="button" onClick=${() => go('chart', { symbol: q.symbol })}><span>${q.name.replace(' 模拟', '')}</span><span>${fmt.price(q.symbol, q.price)}</span><span class=${pctDir(q.pct)}>${fmt.spct(q.pct)}</span></button>`)}</div>`;
 }
 const SYNC_TEXT = { cloud: '数据已同步到你的 Claude 账号', server: '数据已保存到本机文件', local: '数据保存在这个浏览器里' };
 function SyncMark() {
@@ -171,7 +171,7 @@ function App() {
     ${nav && html`<button type="button" class="scrim" aria-label="关闭菜单" onClick=${() => setNav(false)}></button>`}
     <header class="top">
       <${IconButton} class="top-m" icon="menu" label="打开菜单" onClick=${() => setNav(true)} size=${21} />
-      <button type="button" class="top-q" onClick=${openPalette}><${Icon} name="search" size=${16} /><span>搜索标的、页面、术语</span><kbd>⌘K</kbd></button>
+      <button type="button" class="top-q" onClick=${openPalette}><${Icon} name="search" size=${16} /><span>搜索<span class="wide">标的、页面、术语</span></span><kbd>⌘K</kbd></button>
       <${Tape} />
       <div class="top-r">
         <button type="button" class="simflag" onClick=${explainSim}>模拟行情</button>

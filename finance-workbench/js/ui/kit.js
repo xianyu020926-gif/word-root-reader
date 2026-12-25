@@ -2,7 +2,7 @@
 import {
   html, render, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
 } from '../vendor/preact.js';
-import { fmt, dir, clamp, today } from '../core/format.js';
+import { fmt, dir, pctDir, clamp, today } from '../core/format.js';
 import { market, TYPE_NAME, useHistory } from '../core/market.js';
 import { store, useCollection } from '../core/store.js';
 import { go } from '../core/router.js';
@@ -231,8 +231,7 @@ export function Table({ columns, rows, rowKey, onRow, sort, empty = '暂无数�
 
 /* ---------- 行情小件 ---------- */
 export function Change({ value, pct, dp = 2, plain, currency }) {
-  const base = Number.isFinite(value) ? value : pct;
-  const d = dir(base);
+  const d = Number.isFinite(pct) ? pctDir(pct) : dir(value);
   const mark = plain || d === 'flat' ? '' : d === 'up' ? '▲' : '▼';
   return html`<span class=${cx('chg', d)}>${mark && html`<i aria-hidden="true">${mark}</i>`}${value !== undefined && html`<span>${currency ? fmt.smoney(value, currency) : fmt.signed(value, dp)}</span>`}${pct !== undefined && html`<span>${fmt.spct(pct)}</span>`}</span>`;
 }

@@ -38,7 +38,7 @@ export const ICONS = {
   search: 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5',
   plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5',
   down: 'M6 9.5l6 6 6-6', up: 'M6 14.5l6-6 6 6', left: 'M14.5 6l-6 6 6 6', right: 'M9.5 6l6 6-6 6',
-  more: 'M6 12v0M12 12v0M18 12v0', menu: 'M4 7h16M4 12h16M4 17h16',
+  more: 'M5.4 12a.6.6 0 1 0 1.2 0 .6.6 0 1 0-1.2 0M11.4 12a.6.6 0 1 0 1.2 0 .6.6 0 1 0-1.2 0M17.4 12a.6.6 0 1 0 1.2 0 .6.6 0 1 0-1.2 0', menu: 'M4 7h16M4 12h16M4 17h16',
   edit: 'M5 19l.8-3.8L16 5l3 3L8.8 18.2zM14 7l3 3', trash: 'M5 7h14M9 7V4.5h6V7M7 7l.8 13h8.4L17 7M10.5 11v5M13.5 11v5',
   copy: 'M9 9h11v11H9zM15 9V4H4v11h5', download: 'M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14', upload: 'M12 16V5M7.5 9.5L12 5l4.5 4.5M5 20h14',
   refresh: 'M19 8a8 8 0 1 0 1 5M19.5 4v4.5H15', play: 'M8 5l11 7-11 7z', pause: 'M8.5 5v14M15.5 5v14', stop: 'M6.5 6.5h11v11h-11z', next: 'M6 5l9 7-9 7zM18.5 5v14',
