@@ -1,1 +1,67 @@
-/* quant 页面组 */
+/* 策略回测 */
+.bt-top { scroll-margin-top: 64px; }
+.bt-grid { display: grid; gap: 24px 32px; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.bt-body, .bt-side { display: grid; gap: 26px; align-content: start; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.bt-side { display: none; }
+.bt-side.open { display: grid; }
+.bt-sum { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.bt-sum span { min-width: 0; font-weight: 600; }
+.bt-line { display: block; }
+.bt-line + .bt-line { margin-top: 4px; }
+.bt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.bt-param { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 12px; align-items: center; }
+.bt-param output { display: none; }
+.bt-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 11px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--raised); color: inherit; text-align: left; }
+.bt-pick:hover { border-color: var(--teal); }
+.bt-pick span { display: grid; gap: 2px; }
+.bt-pick small, .bt-list small, .bt-saved small { color: var(--ink-2); font-size: var(--fs-0); line-height: 1.45; overflow-wrap: anywhere; }
+.bt-list { display: grid; }
+.bt-list button, .bt-saved li > button { display: grid; gap: 3px; width: 100%; padding: 9px 8px; border: 0; border-bottom: 1px solid var(--rule-2); background: none; color: inherit; text-align: left; }
+.bt-list button:hover:not(:disabled), .bt-saved li > button:hover { background: var(--sunken); }
+.bt-list button[aria-pressed="true"] { background: var(--teal-wash); }
+.bt-list button:disabled { cursor: default; }
+.bt-list code, .bt-draft code { font: 13px/1.5 var(--mono); overflow-wrap: anywhere; }
+.bt-list button:not(:disabled) > code { color: var(--teal); }
+.bt-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px 28px; align-items: start; }
+.bt-gal h3 { padding-bottom: 5px; border-bottom: 1px solid var(--rule-ink); font-size: var(--fs-1); }
+.bt-saved { margin: 0; padding: 0; list-style: none; }
+.bt-saved li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--rule-2); }
+.bt-saved li > button { flex: 1; min-width: 0; border-bottom: 0; }
+.bt-code { position: relative; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--raised); }
+.bt-code:focus-within { border-color: var(--teal); outline: 2px solid var(--teal-line); }
+.bt-code.bad { border-color: var(--danger); }
+.bt-code pre, .bt-code textarea { width: 100%; min-height: 62px; margin: 0; padding: 8px 10px; border: 0; font: 14px/1.55 var(--mono); letter-spacing: 0; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; }
+.bt-code textarea { position: absolute; inset: 0; height: 100%; background: none; color: transparent; caret-color: var(--ink); resize: none; overflow: hidden; outline: 0; }
+.bt-code .k-fn, .bt-code .k-field { color: var(--teal); }
+.bt-code .k-word { color: var(--ink-2); }
+.bt-code .k-bad, .bt-code .err { color: var(--danger); }
+.bt-code .err { text-decoration: underline wavy; text-underline-offset: 3px; }
+.bt-draft { display: grid; gap: 8px; padding-left: 12px; border-left: 2px solid var(--teal-line); }
+.bt-draft small { display: block; }
+.bt-axis { display: grid; grid-template-columns: minmax(130px, 1.6fr) repeat(3, minmax(64px, 1fr)) 32px; gap: 10px; align-items: end; }
+.bt-axis + .bt-axis { margin-top: -2px; }
+.bt-body .panel > .row { align-items: end; }
+.bt-body .panel > .row .sel { width: auto; }
+.bt-task { display: flex; align-items: center; gap: 12px; font-size: var(--fs-0); color: var(--ink-2); }
+.bt-task > span { flex: none; font-variant-numeric: tabular-nums; }
+.bt-task > :nth-child(2) { flex: 1; }
+.bt-signal { display: grid; gap: 9px; padding: 2px 0 2px 12px; border-left: 3px solid var(--teal); }
+.bt-on { color: var(--teal); font-weight: 600; }
+.bt-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.bt-chips button { min-height: 32px; padding: 3px 11px; border: 1px solid var(--rule); border-radius: var(--radius); background: none; color: var(--ink-2); font-size: var(--fs-0); }
+.bt-chips button:hover { border-color: var(--teal); }
+.bt-chips button[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-wash); color: var(--ink); font-weight: 600; }
+.bt-dot { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; }
+@media (pointer: coarse) {
+  .bt-code pre, .bt-code textarea { font-size: 16px; }
+  .bt-chips button { min-height: 40px; }
+}
+@media (min-width: 1000px) {
+  .bt-grid { grid-template-columns: 300px minmax(0, 1fr); }
+  .bt-side { display: grid; position: sticky; top: 72px; max-height: calc(100dvh - 88px); padding: 0 8px 12px 2px; overflow-y: auto; scrollbar-width: thin; }
+  .bt-sum { display: none; }
+}
+@media (max-width: 520px) {
+  .bt-axis { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-bottom: 6px; }
+  .bt-axis > :first-child { grid-column: 1 / -1; }
+}

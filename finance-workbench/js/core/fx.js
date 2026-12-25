@@ -1,5 +1,5 @@
 // 汇率换算。所有页面的跨币种折算都走这里，不用模拟市场里会跳动的汇率。
-import { CURRENCIES } from './currencies.js';
+import { CURRENCIES, REF_DATE } from './currencies.js';
 import { store } from './store.js';
 
 const base = Object.fromEntries(CURRENCIES.map(c => [c.code, c.perUSD]));
@@ -24,7 +24,7 @@ export const fx = {
     const saved = store.getDoc('prefs').fx;
     return saved?.rates
       ? { source: saved.source || '手动设置', date: saved.date || '', sourceUrl: saved.url || '' }
-      : { source: '内置参考汇率', date: '', sourceUrl: '' };
+      : { source: '欧洲央行参考汇率（内置，新台币为估计值）', date: REF_DATE, sourceUrl: '' };
   },
   /** rates：{CNY: 7.0, …}，每 1 美元折合 */
   setRates(rates, { source = '手动设置', date = '', url = '' } = {}) {
