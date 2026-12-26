@@ -53,7 +53,7 @@ export function Markdown({ text, onTask }) {
       let k = n + 2;
       for (; /^\s*\|/.test(lines[k] ?? ''); k++) rows.push(cells(lines[k]));
       const right = head.map((_, c) => rows.length > 0 && rows.every(r => !r[c] || NUMERIC.test(r[c].replaceAll('*', ''))));
-      out.push(html`<div class="tbl-wrap"><table class="tbl"><thead><tr>${head.map((h, c) => html`<th class=${right[c] ? 'r' : ''}>${inline(h)}</th>`)}</tr></thead><tbody>${rows.map(r => html`<tr>${head.map((_, c) => html`<td class=${right[c] ? 'r' : ''}>${inline(r[c] ?? '')}</td>`)}</tr>`)}</tbody></table></div>`);
+      out.push(html`<div class="tbl"><table><thead><tr>${head.map((h, c) => html`<th class=${right[c] ? 'num' : ''}>${inline(h)}</th>`)}</tr></thead><tbody>${rows.map(r => html`<tr>${head.map((_, c) => html`<td class=${right[c] ? 'num' : ''}>${inline(r[c] ?? '')}</td>`)}</tr>`)}</tbody></table></div>`);
       n = k - 1;
       continue;
     }

@@ -1,1 +1,78 @@
-/* company 页面组 */
+/* 公司研究 */
+.co-head { display: grid; grid-template-columns: 300px minmax(0, 1fr) auto; gap: 10px 24px; align-items: center; }
+.co-id { display: grid; gap: 1px; }
+.co-id .muted { font-size: var(--fs-1); }
+.co-px b { margin-right: 6px; font-size: var(--fs-4); font-weight: 600; }
+@media (min-width: 761px) { .co-stats .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } .co-stats .stats > div:nth-child(4n+1) { padding-left: 0; border-left: 0; } }
+.co-points, .co-f, .co-rank { margin: 0; padding: 0; list-style: none; }
+.co-points li { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule-2); font-size: var(--fs-1); }
+.co-points b { color: var(--ink-3); font-size: var(--fs-0); font-weight: 500; line-height: 1.75; }
+.co-points .is-bad b { color: var(--warn); } .co-points .is-good b { color: var(--teal); }
+.co-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.co-bar > .btn { margin-left: auto; }
+.co-st table { min-width: 640px; }
+.co-st td:first-child { min-width: 170px; }
+.co-st td:first-child small { display: block; color: var(--ink-3); font-size: var(--fs-0); }
+.co-st .sum td { font-weight: 600; border-bottom-color: var(--rule); }
+.co-st tr:not(.sum) td:first-child { padding-left: 0; }
+.co-st .grp th { padding-top: 18px; color: var(--ink); font-weight: 600; font-size: var(--fs-1); border-bottom-color: var(--rule-ink); }
+.co-dp { display: flex; flex-wrap: wrap; gap: 14px 0; }
+.co-dp > div { position: relative; display: grid; gap: 2px; padding: 0 26px 0 30px; }
+.co-dp .co-dp-r { padding-left: 0; }
+.co-dp i { position: absolute; left: 6px; top: 24px; color: var(--ink-3); font-style: normal; font-size: var(--fs-3); }
+.co-dp strong, .co-dp b { font-size: var(--fs-4); font-variant-numeric: tabular-nums; font-weight: 600; }
+.co-dp b { font-weight: 500; }
+.co-dp small { color: var(--ink-3); font-size: var(--fs-0); }
+.co-score { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.co-score strong { font: 500 var(--fs-5) / 1.1 var(--serif); font-variant-numeric: tabular-nums; }
+.co-h { margin: 12px 0 0; color: var(--ink-3); font-size: var(--fs-0); font-weight: 500; }
+.co-f li { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--rule-2); }
+.co-f b { color: var(--warn); font-size: var(--fs-0); font-weight: 500; line-height: 1.8; } .co-f .pass b { color: var(--teal); }
+.co-f small { display: block; color: var(--ink-3); font-size: var(--fs-0); }
+.co-add { flex: 0 1 280px; }
+.co-rank li { display: grid; grid-template-columns: 96px minmax(60px, 1fr) 84px 48px; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule-2); font-size: var(--fs-1); }
+.co-rank i { position: relative; height: 2px; background: var(--rule); }
+.co-rank i::after { content: ''; position: absolute; left: var(--p); top: -4px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--teal); }
+.co-rank b { text-align: right; font-weight: 500; }
+.co-rank small { color: var(--ink-3); font-size: var(--fs-0); }
+@media (max-width: 1080px) { .co-head { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .co-st td:first-child { min-width: 118px; } .co-dp > div { flex: 1 1 40%; padding-right: 8px; } .co-dp .co-dp-r { flex-basis: 100%; } }
+
+/* 估值模型 */
+.va-main { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 32px; align-items: start; }
+.va-form { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; padding-top: 10px; border-top: 1px solid var(--rule-ink); }
+.va-form h3 { grid-column: 1 / -1; margin-top: 8px; font-size: var(--fs-1); }
+.va-form h3:first-child { margin-top: 0; }
+.va-form > .seg, .va-form > .btn { grid-column: 1 / -1; justify-self: start; }
+.va-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 16px; }
+.va-src { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; }
+.va-sc { table-layout: fixed; }
+.va-sc .numin { max-width: 112px; }
+.va-sc .sum td { font-weight: 600; font-size: var(--fs-2); }
+.va-sc td:nth-child(2), .va-sc td:nth-child(4), .va-sc th:nth-child(2), .va-sc th:nth-child(4) { text-align: right; }
+.va-sc td:nth-child(2) > *, .va-sc td:nth-child(4) > * { margin-left: auto; }
+.va-say { max-width: 760px; font: 400 var(--fs-3) / 1.6 var(--serif); }
+.va-say strong { color: var(--teal); font-variant-numeric: tabular-nums; }
+.va-ke { align-items: end; }
+.va-out { display: grid; gap: 4px; } .va-out small { color: var(--ink-2); font-size: var(--fs-0); } .va-out b { font-size: var(--fs-4); font-variant-numeric: tabular-nums; line-height: 1.5; }
+.va-bars { --l: 210px; --r: 150px; position: relative; display: grid; padding-top: 28px; }
+.va-row { display: grid; grid-template-columns: var(--l) minmax(0, 1fr) var(--r); align-items: center; min-height: 56px; border-bottom: 1px solid var(--rule-2); }
+.va-lab small, .va-num small { display: block; color: var(--ink-3); font-size: var(--fs-0); font-weight: 400; }
+.va-track { position: relative; height: 18px; }
+.va-track i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--teal); opacity: .8; }
+.va-track b { position: absolute; top: -3px; width: 2px; height: 24px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--bg); }
+.va-row.off .va-track i { background: var(--c-rest); }
+.va-num { padding-left: 14px; font-size: var(--fs-1); }
+.va-now { position: absolute; z-index: 1; top: 0; bottom: 0; left: var(--l); right: var(--r); pointer-events: none; }
+.va-now::before { content: ''; position: absolute; top: 22px; bottom: 0; left: var(--now); border-left: 1px dashed var(--c2); }
+.va-now span { position: absolute; left: var(--now); transform: translateX(-50%); color: var(--ink-2); font-size: var(--fs-0); white-space: nowrap; }
+.va-mos { max-width: 420px; margin-top: 14px; }
+@media (max-width: 1080px) { .va-main { grid-template-columns: minmax(0, 1fr); } .va-form { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .va-main > .stack { order: -1; } }
+@media (max-width: 760px) {
+  .va-bars { --l: 0px; --r: 0px; }
+  .va-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 9px 0; }
+  .va-track { grid-column: 1 / -1; grid-row: 2; }
+  .va-num { text-align: right; }
+  .va-lab, .va-num { position: relative; z-index: 2; background: var(--bg); }
+  .va-now span { transform: translateX(clamp(-100%, calc((50% - var(--now)) * 9), 0%)); }
+}
