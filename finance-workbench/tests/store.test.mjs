@@ -55,6 +55,7 @@ test('示例数据：可编辑、可删除、可撤销、可整体清除', async
   assert.ok(store.all('transactions').every(x => x.demo));
   assert.equal(store.getDoc('paper').cash, 5);
   assert.equal(storage.length, 0, '示例不落库');
+  assert.equal(store.hasMine(), false);
 
   store.patch('transactions', 'demo-t1', { note: '改过' });
   assert.equal(store.get('transactions', 'demo-t1').demo, undefined, '改动后属于用户');
@@ -65,6 +66,8 @@ test('示例数据：可编辑、可删除、可撤销、可整体清除', async
   assert.equal(store.get('transactions', 'demo-t2').demo, true, '撤销后仍是示例');
 
   store.put('transactions', { id: 'mine', portfolioId: 'demo-p', date: '2026-02-01' });
+  assert.equal(store.hasDemo(['transactions']) && store.hasMine(['transactions']), true, '录入后与示例并存');
+  assert.equal(store.hasMine(['portfolios']), false);
   store.clearDemo();
   assert.equal(store.hasDemo(), false);
   assert.deepEqual(store.all('transactions').map(x => x.id).sort(), ['demo-t1', 'mine']);

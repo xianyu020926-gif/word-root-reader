@@ -88,7 +88,7 @@ store.remove(name, idOrIds) → undo()         // 返回撤销函数，配 toast
 store.getDoc(name, defaults) store.setDoc(name, partial)   // 单例文档
 store.subscribe(name, fn) → unsub
 useCollection(name) → item[]   useDoc(name, defaults) → [value, set(partial)]
-store.hasDemo(names?) store.clearDemo()      // 示例数据；item.demo === true
+store.hasDemo(names?) store.hasMine(names?) store.clearDemo()   // 示例数据；item.demo === true
 store.exportAll() store.importAll(obj, 'merge'|'replace')
 ```
 示例数据不落库：用户改动某条示例后它变成用户自己的数据。页面展示示例数据时放 `<${DemoNote} names=${['transactions']} />`。

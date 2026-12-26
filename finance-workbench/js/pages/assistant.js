@@ -25,7 +25,7 @@ function Bubble({ m, last, busy, onRetry, onEdit }) {
 
 export default function Assistant({ params }) {
   const chats = useCollection('chats'), { ai, search, kind } = usePlatform();
-  const [id, setId] = useLocal('as-chat', ''), [text, setText] = useState(''), [ctx, setCtx] = useLocal('as-ctx', { sources: ['portfolio'], symbols: [] }), [web, setWeb] = useLocal('as-web', false), [live, setLive] = useState(null), [adding, setAdding] = useState(false), [q, setQ] = useState('');
+  const [id, setId] = useLocal('as-chat', ''), [text, setText] = useLocal('as-draft', ''), [ctx, setCtx] = useLocal('as-ctx', { sources: ['portfolio'], symbols: [] }), [web, setWeb] = useLocal('as-web', false), [live, setLive] = useState(null), [adding, setAdding] = useState(false), [q, setQ] = useState('');
   const ctl = useRef(null), end = useRef(), box = useRef();
   const list = useMemo(() => [...chats].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).filter(c => !q || `${c.title}\n${c.messages.map(m => m.content).join('\n')}`.toLowerCase().includes(q.toLowerCase())), [chats, q]);
   const chat = chats.find(c => c.id === id), msgs = [...(chat?.messages ?? []), ...(live?.chat === (chat?.id ?? id) ? [live.msg] : [])], busy = !!live;

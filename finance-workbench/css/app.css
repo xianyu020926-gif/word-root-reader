@@ -215,6 +215,7 @@ option { background: var(--bg); color: var(--ink); }
 .note .ico { margin-top: 3px; }
 .note-warn { background: var(--warn-wash); color: var(--warn); }
 .demo { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 8px 12px; background: var(--teal-wash); color: var(--ink-2); font-size: var(--fs-0); }
+.demo-mix { background: var(--warn-wash); color: var(--ink); }
 .demo button { padding: 0; border: 0; background: none; color: var(--teal); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .empty { display: grid; justify-items: center; gap: 8px; padding: 40px 16px; text-align: center; color: var(--ink-3); }
 .empty strong { color: var(--ink); font-size: var(--fs-3); }

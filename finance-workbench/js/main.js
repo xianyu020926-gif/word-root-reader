@@ -9,7 +9,7 @@ import { fmt, pctDir, clamp } from './core/format.js';
 import { demoData } from './core/demo.js';
 import { startAlerts } from './core/alerts.js';
 import { SHORTCUTS } from './core/shortcuts.js';
-import { resume, snapshot } from './core/resume.js';
+import { keepOnLeave, kept, resume, snapshot } from './core/resume.js';
 import { Button, Icon, IconButton, Loading, Note, openModal, toast } from './ui/kit.js';
 
 setPages(PAGES.map(p => p.id));
@@ -234,7 +234,9 @@ function start(saved) {
   bootPlatform();
   startAlerts((alert, text) => toast(text, { action: '查看', onAction: () => go('alerts') }));
   import('./core/paper.js').then(m => m.startPaper?.(text => toast(text, { action: '查看', onAction: () => go('paper') })), () => {});
-  resume(saved);
+  const before = kept();
+  resume(saved?.id ? saved : before);
+  keepOnLeave();
 }
 const hot = window.claude?.hot;
 hot?.snapshot?.(snapshot);

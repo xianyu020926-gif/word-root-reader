@@ -331,12 +331,13 @@ export function Disclosure({ title, open, children }) {
 export function DemoNote({ names }) {
   useCollection(names?.[0] ?? 'transactions');
   if (!store.hasDemo(names)) return null;
-  return html`<div class="demo"><span>当前显示的是示例数据，用来演示功能，不会保存。</span><button type="button" onClick=${async () => {
+  const mixed = store.hasMine(names);
+  return html`<div class=${cx('demo', mixed && 'demo-mix')}><span>${mixed ? '你录入的内容已保存。它现在和示例数据一起显示，合计里也算上了示例。' : '当前显示的是示例数据，用来演示功能，不会保存。'}</span><button type="button" onClick=${async () => {
     if (await confirmBox({ title: '清除全部示例数据', desc: '示例组合、账本、笔记等会一起清除，你自己录入的内容不受影响。之后可在「偏好设置」恢复。', ok: '清除示例' })) {
       store.clearDemo();
       toast('示例数据已清除');
     }
-  }}>清除示例，用自己的数据</button></div>`;
+  }}>${mixed ? '清除示例，只留我的' : '清除示例，用自己的数据'}</button></div>`;
 }
 
 export function Menu({ label, icon = 'more', items, kind = 'ghost', size }) {

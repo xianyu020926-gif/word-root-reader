@@ -15,7 +15,8 @@ const read = () => {
   return /^[a-z][a-z0-9-]*$/.test(id) && (!known || known.has(id)) ? id : HOME;
 };
 let id = typeof location === 'undefined' ? HOME : read();
-const emit = () => subs.forEach(fn => fn());
+let version = 0;
+const emit = () => { version++; subs.forEach(fn => fn()); };
 
 if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', () => {
@@ -57,7 +58,10 @@ export function go(next, p = {}) {
 
 function useRouter() {
   const [, force] = useReducer(x => x + 1, 0);
+  const seen = version;
   useEffect(() => {
+    // 画完到开始监听之间的跳转也要跟上（启动时恢复上次的页面就在这个空档里）
+    if (version !== seen) force();
     subs.add(force);
     return () => subs.delete(force);
   }, []);

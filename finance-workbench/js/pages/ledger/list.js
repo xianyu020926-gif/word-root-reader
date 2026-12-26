@@ -11,7 +11,7 @@ import { openEntry } from './form.js';
 const MISSING = { amount: '金额', account: '账户', toAccount: '转入账户' };
 
 export function QuickLine({ L }) {
-  const [text, setText] = useState(''), [last, setLast] = useLocal('ledger.account', '');
+  const [text, setText] = useLocal('ledger.draft', ''), [last, setLast] = useLocal('ledger.account', '');
   const p = useMemo(() => (text.trim() ? parseQuick(text, { today: today(), accounts: L.pickable, lastAccountId: L.usual(last), suggest: L.suggest }) : null), [text, last, L]);
   const name = id => L.pickable.find(a => a.id === id)?.name ?? '', init = p && { type: p.type, amount: p.amount, currency: p.currency, date: p.date, accountId: p.accountId, toAccountId: p.toAccountId, category: p.category, payee: '', note: p.note, tags: p.tags };
   const save = ev => {

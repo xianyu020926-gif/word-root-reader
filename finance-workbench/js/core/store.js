@@ -320,6 +320,10 @@ export const store = {
     const d = demo();
     return (names ?? Object.keys(d).filter(n => n !== '$docs')).some(n => (d[n] ?? []).some(x => !col(n).has(x.id)));
   },
+  /** 这些集合里有没有用户自己的内容（改过的示例也算） */
+  hasMine(names) {
+    return (names ?? Object.keys(demo()).filter(n => n !== '$docs')).some(n => [...col(n).values()].some(x => !x._d));
+  },
   clearDemo() {
     const d = demo();
     for (const [child, field, parent] of PARENTS) {

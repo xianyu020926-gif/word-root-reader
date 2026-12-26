@@ -6,7 +6,8 @@ import { live } from './live.js';
 const subs = new Set();
 const state = { kind: 'web', ai: false, search: false, download: true };
 const caps = { sample: null, downloads: null };
-const emit = () => subs.forEach(fn => fn());
+let version = 0;
+const emit = () => { version++; subs.forEach(fn => fn()); };
 const set = patch => {
   Object.assign(state, patch);
   emit();
@@ -275,7 +276,9 @@ export const platform = {
 
 export function usePlatform() {
   const [, force] = useReducer(x => x + 1, 0);
+  const seen = version;
   useEffect(() => {
+    if (version !== seen) force();
     subs.add(force);
     return () => subs.delete(force);
   }, []);
