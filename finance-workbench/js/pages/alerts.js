@@ -6,7 +6,7 @@ import {
 import { store, useCollection } from '../core/store.js';
 import { market, useQuote, useTick } from '../core/market.js';
 import { INDICATOR_ALERTS, alertGap, alertValue, describe, evaluate } from '../core/alerts.js';
-import { getSymbol } from '../core/router.js';
+import { getSymbol, go } from '../core/router.js';
 import { clamp, fmt } from '../core/format.js';
 
 const TEMPLATES = [
@@ -140,7 +140,7 @@ function bulkAlert() {
     const [up, setUp] = useState(0.05);
     const [down, setDown] = useState(0.05);
     const list = lists.find(l => l.id === id);
-    if (!lists.length) return html`<${Note}>还没有自选清单，先到「自选」里建一个。<//>`;
+    if (!lists.length) return html`<${Note}>还没有自选清单。<button type="button" class="link" onClick=${() => { close(); go('watchlist'); }}>去建一个</button><//>`;
     const n = list.symbols.length * ((up > 0 ? 1 : 0) + (down > 0 ? 1 : 0));
     return html`<div class="stack">
       <${Field} label="自选清单"><${Select} value=${id} onChange=${setId} options=${lists.map(l => ({ value: l.id, label: `${l.name}（${l.symbols.length}）` }))} /><//>

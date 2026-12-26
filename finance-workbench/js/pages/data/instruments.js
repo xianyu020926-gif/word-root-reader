@@ -9,7 +9,7 @@ import { currencyMeta } from '../../core/currencies.js';
 import { fmt, today, toDateStr } from '../../core/format.js';
 import { go } from '../../core/router.js';
 
-const TYPES = ['stock', 'etf', 'index', 'fx', 'commodity', 'crypto', 'custom'].map(value => ({ value, label: TYPE_NAME[value] }));
+const TYPES = ['stock', 'etf', 'fund', 'bond', 'index', 'fx', 'commodity', 'crypto', 'custom'].map(value => ({ value, label: TYPE_NAME[value] }));
 
 export function Instruments({ goTab }) {
   const list = useCollection('instruments');

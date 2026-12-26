@@ -18,14 +18,21 @@ export function useBase() {
   return [base, useMemo(() => toBase(base), [base, prefs.fx])];
 }
 
-/** 还没有账户时先给几个常用的供选择，第一次用到才真正建立 */
+/** 常用账户里用户还没有的那几个。钱包按牌子分：有支付宝不等于有微信 */
+const BRAND = /微信|支付宝/;
+export function lacking(accounts, base) {
+  const said = a => `${a.name} ${a.alias ?? ''}`;
+  const held = ([name, kind]) => accounts.some(a => said(a).includes(name) || (a.kind === kind && !(kind === 'wallet' && BRAND.test(said(a)))));
+  return STARTERS.filter(s => !held(s)).map(([name, kind]) => ({ id: `new:${name}`, name, kind, currency: base }));
+}
+/** 没建过的常用账户也列出来供选择，第一次用到才真正建立 */
 export function useLedger() {
   const entries = useCollection('entries'), accounts = useCollection('accounts'), recurring = useCollection('recurring');
   const [base, convert] = useBase(), { rules } = useDoc('ledger', OPTS)[0];
   return useMemo(() => {
     const names = new Map(accounts.map(a => [a.id, a.name])), learned = learnCategories(entries), live = accounts.filter(a => !a.archived), count = {};
     for (const e of entries.slice(-200)) if (e.type === 'expense') count[e.accountId] = (count[e.accountId] ?? 0) + 1;
-    const pickable = live.length ? live : STARTERS.map(([name, kind]) => ({ id: `new:${name}`, name, kind, currency: base })), often = [...pickable].sort((a, b) => (count[b.id] ?? 0) - (count[a.id] ?? 0))[0].id;
+    const pickable = [...live, ...lacking(live.length ? accounts : [], base)], often = [...pickable].sort((a, b) => (count[b.id] ?? 0) - (count[a.id] ?? 0))[0].id;
     return {
       entries, accounts, recurring, base, convert, rules, pickable,
       /** 默认账户：上次用的，没有就取最近最常用的 */

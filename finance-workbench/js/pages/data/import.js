@@ -80,7 +80,7 @@ function Preview({ r, file, adjusted, setAdjusted, hasAdj, done }) {
       ${mode === 'new' ? html`<div class="form">
         <${Field} label="代码" error=${clash ? `已被「${clash.name}」使用` : ''}><${Input} value=${v.symbol} onInput=${symbol => set({ ...v, symbol })} /><//>
         <${Field} label="名称"><${Input} value=${v.name} onInput=${name => set({ ...v, name })} /><//>
-        <${Field} label="类型"><${Select} value=${v.type} onChange=${type => set({ ...v, type })} options=${['stock', 'etf', 'index', 'fx', 'commodity', 'crypto', 'custom'].map(value => ({ value, label: TYPE_NAME[value] }))} /><//>
+        <${Field} label="类型"><${Select} value=${v.type} onChange=${type => set({ ...v, type })} options=${['stock', 'etf', 'fund', 'bond', 'index', 'fx', 'commodity', 'crypto', 'custom'].map(value => ({ value, label: TYPE_NAME[value] }))} /><//>
         <${Field} label="币种"><${Select} value=${v.currency} onChange=${currency => set({ ...v, currency })} options=${fx.list.map(c => c.code)} /><//>
       </div>` : html`<${Field} label="标的" hint="原有日线会被这次导入的数据替换。"><${Select} value=${target} onChange=${setTarget} options=${mine.map(x => ({ value: x.symbol, label: `${x.name} ${x.symbol}` }))} /><//>`}
       <div class="row"><${Button} kind="primary" disabled=${bad} onClick=${save}>导入 ${fmt.int(Math.min(bars.length, 5000))} 根日线<//>${bad && mode === 'new' && !clash && html`<${Badge}>还差代码或名称<//>`}</div>

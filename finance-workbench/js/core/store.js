@@ -200,7 +200,9 @@ function demo() {
 // 用户数据引用到的示例父项，在清除示例时要保留下来
 const PARENTS = [
   ['transactions', 'portfolioId', 'portfolios'],
-  ['entries', 'accountId', 'accounts'], ['entries', 'toAccountId', 'accounts'], ['recurring', 'accountId', 'accounts'],
+  ['entries', 'accountId', 'accounts'], ['entries', 'toAccountId', 'accounts'],
+  ['recurring', 'accountId', 'accounts'], ['recurring', 'toAccountId', 'accounts'],
+  ['accounts', 'portfolioId', 'portfolios'],
 ];
 
 /* ---------- 对外接口 ---------- */
@@ -326,12 +328,24 @@ export const store = {
   },
   clearDemo() {
     const d = demo();
+    // 用户的记录引用到的示例账户和组合要留下
+    const keep = new Map();
     for (const [child, field, parent] of PARENTS) {
       for (const x of col(child).values()) {
-        if (x._d || !x[field]) continue;
+        if (x._d || !x[field] || col(parent).has(x[field])) continue;
         const seed = (d[parent] ?? []).find(p => p.id === x[field]);
-        if (seed && !col(parent).has(seed.id)) this.put(parent, seed);
+        if (!seed) continue;
+        const since = keep.get(seed)?.since;
+        keep.set(seed, { parent, since: x.date && !(since <= x.date) ? x.date : since });
       }
+    }
+    const held = id => col('portfolios').has(id) || [...keep.keys()].some(s => s.id === id);
+    for (const [seed, { parent, since }] of keep) {
+      // 账户只留名字和类型，编出来的期初余额、额度、账单日不能算到用户头上
+      this.put(parent, parent !== 'accounts' ? seed : {
+        id: seed.id, name: seed.name, kind: seed.kind, currency: seed.currency, alias: seed.alias ?? '', order: seed.order,
+        archived: false, note: '', opening: 0, openingDate: since ?? '', portfolioId: held(seed.portfolioId) ? seed.portfolioId : '',
+      });
     }
     this.setDoc('meta', { demoCleared: Date.now() });
     for (const name of Object.keys(d)) touch(name);

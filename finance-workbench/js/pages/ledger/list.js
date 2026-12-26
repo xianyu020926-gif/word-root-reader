@@ -2,10 +2,11 @@
 import { html, useMemo, useState } from '../../vendor/preact.js';
 import { Button, Empty, Field, Icon, Input, NumInput, Panel, Seg, Select, Stats, toast, useLocal } from '../../ui/kit.js';
 import { fmt, today } from '../../core/format.js';
+import { store } from '../../core/store.js';
 import { CATEGORIES, balances, categoryInfo } from '../../lib/ledger.js';
 import { parseQuick } from '../../lib/quickadd.js';
 import { NO_FILTER, comparePeriods, filterCount, filterEntries, groupDays, newestFirst } from './calc.js';
-import { EntryRow, MonthNav, TYPE_NAME, addEntry, changeEntries, dayLabel, dropEntries, pickAccount, pickCategory, plain } from './shared.js';
+import { EntryRow, MonthNav, TYPE_NAME, addEntry, changeEntries, dayLabel, dropEntries, pickAccount, pickCategory, plain, realAccount } from './shared.js';
 import { openEntry } from './form.js';
 
 const MISSING = { amount: '金额', account: '账户', toAccount: '转入账户' };
@@ -58,8 +59,11 @@ export function ListTab({ L, month, setMonth, filter: f, setFilter }) {
       if (category) { changeEntries(list.map(e => ({ ...e, category })), `已把 ${list.length} 笔改为 ${category}`); setPicked(null); }
     },
     account: async () => {
-      const id = await pickAccount(L.pickable), list = chosen.filter(e => e.accountId && e.toAccountId !== id);
-      if (id) { changeEntries(list.map(e => ({ ...e, accountId: id })), `已把 ${list.length} 笔改到${L.nameOf(id)}`); setPicked(null); }
+      const got = await pickAccount(L.pickable);
+      if (!got) return;
+      const id = realAccount(got, L.base, today()), list = chosen.filter(e => e.accountId && e.toAccountId !== id);
+      changeEntries(list.map(e => ({ ...e, accountId: id })), `已把 ${list.length} 笔改到${store.get('accounts', id).name}`);
+      setPicked(null);
     },
     drop: () => { dropEntries(chosen.map(e => e.id), `已删除 ${chosen.length} 笔`); setPicked(null); },
   };

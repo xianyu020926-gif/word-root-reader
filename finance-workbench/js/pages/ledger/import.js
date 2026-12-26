@@ -16,7 +16,9 @@ const names = type => CATEGORIES[type].map(c => c.name).join('、');
 
 export function ImportTab({ L }) {
   const { ai } = usePlatform(), [text, setText] = useState(''), [over, setOver] = useState(false), [busy, setBusy] = useState(false), [table, setTable] = useState(null), [draft, setDraft] = useState(null), [fallback, setFallback] = useState(''), [error, setError] = useState('');
-  const words = useMemo(() => accountWords(L.pickable), [L.pickable]), match = s => words.find(([w]) => String(s ?? '').toLowerCase().includes(w))?.[1] ?? '';
+  // 账单里写的是「招商银行(1234)」而用户只有一个银行账户时，就算这个；有好几个就留给用户选
+  const words = useMemo(() => accountWords(L.pickable), [L.pickable]), banks = L.pickable.filter(a => a.kind === 'bank');
+  const match = s => words.find(([w]) => String(s ?? '').toLowerCase().includes(w))?.[1] ?? (banks.length === 1 && /银行|储蓄卡|借记卡/.test(s) ? banks[0].id : '');
 
   const preview = ({ entries, format, skipped = 0 }) => {
     const sorted = entries.map(e => { const s = e.type === 'transfer' ? null : L.suggest(`${e.payee} ${e.note}`, e.type); return { ...e, tags: e.tags ?? [], accountId: e.accountId || match(e.method), category: s && s.from !== 'guess' ? s.category : e.category }; });

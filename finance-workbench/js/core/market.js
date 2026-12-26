@@ -7,7 +7,7 @@ import { setPriceDp } from './format.js';
 export { SECTORS } from './universe.js';
 
 export const TYPE_NAME = {
-  index: '指数', stock: '股票', etf: 'ETF', fx: '外汇', commodity: '商品', crypto: '加密资产', rate: '利率', custom: '自定义', history: '真实历史',
+  index: '指数', stock: '股票', etf: 'ETF', fund: '基金', bond: '债券', fx: '外汇', commodity: '商品', crypto: '加密资产', rate: '利率', custom: '自定义', history: '真实历史',
 };
 
 const history = new Map(); // symbol → {inst, bars}

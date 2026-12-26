@@ -81,6 +81,35 @@ test('示例数据：可编辑、可删除、可撤销、可整体清除', async
   assert.equal(again.store.hasDemo(), true);
 });
 
+test('清除示例：用过的示例账户留下，但编出来的金额不留', async () => {
+  const { store } = await fresh();
+  const card = { statementDay: 5, dueDay: 25, limit: 30000 };
+  store.setDemo(() => ({
+    portfolios: [{ id: 'demo-p', name: '长期组合' }, { id: 'demo-q', name: '海外组合' }],
+    accounts: [
+      { id: 'demo-bank', name: '工资卡', kind: 'bank', currency: 'CNY', opening: 150000, openingDate: '2024-01-01', order: 0 },
+      { id: 'demo-card', name: '信用卡', kind: 'credit', currency: 'CNY', opening: 1840, openingDate: '2024-01-01', order: 1, ...card },
+      { id: 'demo-broker', name: '券商账户', kind: 'invest', currency: 'CNY', opening: 0, order: 2, portfolioId: 'demo-p' },
+      { id: 'demo-idle', name: '没用过的', kind: 'cash', currency: 'CNY', opening: 9, order: 3 },
+    ],
+    entries: [{ id: 'demo-e', date: '2026-01-01', type: 'expense', amount: 1, accountId: 'demo-bank' }],
+  }));
+  store.put('entries', { id: 'b', date: '2026-03-09', type: 'expense', amount: 5, accountId: 'demo-bank' });
+  store.put('entries', { id: 'a', date: '2026-03-02', type: 'transfer', amount: 5, accountId: 'demo-bank', toAccountId: 'demo-broker' });
+  store.put('recurring', { id: 'r', name: '会员', accountId: 'demo-card' });
+  store.put('accounts', { id: 'my', name: '我的券商', kind: 'invest', currency: 'USD', opening: 0, order: 9, portfolioId: 'demo-q' });
+  store.clearDemo();
+  const by = Object.fromEntries(store.all('accounts').map(a => [a.id, a]));
+  assert.deepEqual(Object.keys(by).sort(), ['demo-bank', 'demo-broker', 'demo-card', 'my']);
+  assert.equal(by['demo-bank'].opening, 0);
+  assert.equal(by['demo-bank'].openingDate, '2026-03-02', '从用户第一笔开始算');
+  assert.equal(by['demo-bank'].demo, undefined);
+  assert.equal(by['demo-card'].opening, 0);
+  for (const k of Object.keys(card)) assert.equal(by['demo-card'][k], undefined, `${k} 是编的，不留`);
+  assert.equal(by['demo-broker'].portfolioId, '', '关联的示例组合没留下，就不再关联');
+  assert.deepEqual(store.all('portfolios').map(p => p.id), ['demo-q'], '用户自己的账户关联到的组合要留下');
+});
+
 test('合并远端：按条目取较新的，删除不会复活，本地独有的需要回写', async () => {
   const { store } = await fresh();
   const now = Date.now();

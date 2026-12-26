@@ -1,6 +1,6 @@
 // 净资产：总额与历史、变化来源、构成、比率、推算、资产清单。总额一律取自 core/worth.js，和总览一致。
 import { html, useEffect, useMemo, useRef } from '../vendor/preact.js';
-import { Button, DemoNote, Disclosure, Empty, Menu, Page, Panel, Seg, Stats, useLocal } from '../ui/kit.js';
+import { Button, DemoNote, Disclosure, Empty, Menu, Note, Page, Panel, Seg, Stats, useLocal } from '../ui/kit.js';
 import { AskAI } from '../ui/ai.js';
 import { LineChart, ShareBar } from '../charts/basic.js';
 import { store, useCollection } from '../core/store.js';
@@ -11,7 +11,7 @@ import { go } from '../core/router.js';
 import { KIND_NAME, balances } from '../lib/ledger.js';
 import { habits } from '../lib/networth.js';
 import { useLedger } from './ledger/shared.js';
-import { AccountRow, GROUPS, openAccount } from './ledger/accounts.js';
+import { AccountRow, GROUPS, openAccount, openReconcile } from './ledger/accounts.js';
 import { CASH, Change, Future, Mix, Ratios, Snapshots } from './networth/parts.js';
 
 const PRESET = [['房产', 'asset'], ['车', 'asset'], ['公积金', 'asset'], ['保险现金价值', 'asset'], ['房贷', 'loan'], ['其他资产', 'asset']];
@@ -37,9 +37,12 @@ export default function NetWorth() {
   const money = (x, dp = 0) => fmt.money(x, L.base, dp), daily = snaps.filter(s => (s.currency ?? L.base) === L.base).sort((a, b) => (a.date < b.date ? -1 : 1)), shown = range === 'all' ? series : series.slice(-1 - Math.min(+range, series.length - 1));
   const before = series.at(-2), year = series.findLast(p => p.ym < now.slice(0, 4)), diff = p => (p ? fmt.smoney(w.net - p.net, L.base, 0) : '—'), rate = p => (p?.net > 0 ? fmt.spct(w.net / p.net - 1, 1) : ''), bal = balances(L.accounts, L.entries, { asOf: now, convert: L.convert });
   const parts = [...w.byKind].filter(k => k.value > 0).sort((a, b) => b.value - a.value), cash = parts.filter(k => CASH.includes(k.kind)).reduce((s, k) => s + k.value, 0);
+  // 记过账但没填过余额的账户，账面会是负数，算进负债会误导人
+  const short = L.accounts.filter(a => !a.archived && !['credit', 'loan'].includes(a.kind) && bal[a.id] < -0.005);
   return html`<${Page} title="净资产" actions=${html`<${AskAI} title="AI 看净资产" prompt="根据净资产、构成、每月变化和收支习惯，用中文说明现状、主要变化来源和两三处可以留意的地方。只用给出的数字，不做买卖建议，也不要编造。" data=${{ 币种: L.base, 现在: { 资产: w.assets, 负债: w.liabilities, 净资产: w.net }, 构成: w.byKind, 每月底: series.slice(-13), 近几个月平均收支: habit }} />${add}`}>
     <${DemoNote} names=${['accounts', 'entries', 'transactions']} />
     <section class="nw-top"><div><span class="muted">净资产</span><strong class="num">${money(w.net)}</strong></div><${Stats} items=${[{ label: '比上月底', value: diff(before), hint: rate(before) }, { label: '今年以来', value: diff(year), hint: rate(year) }, { label: '资产', value: money(w.assets) }, { label: '负债', value: money(w.liabilities) }]} /></section>
+    ${short.length > 0 && html`<${Note} tone="warn">${short.map(a => `「${a.name}」`).join('')}账面是负数，多半是还没填实际余额，现在先按负债算。<button type="button" class="link" onClick=${() => openReconcile(short[0])}>填「${short[0].name}」的实际余额</button><//>`}
     ${shown.length > 1 ? html`<${Panel} title="每月变化" sub="每月底的净资产，最后一点是现在" actions=${series.length > 13 && html`<${Seg} label="时间范围" items=${[{ id: '12', label: '一年' }, { id: '24', label: '两年' }, { id: 'all', label: '全部' }].slice(0, series.length > 25 ? 3 : 2).map((x, i, a) => (i === a.length - 1 ? { id: 'all', label: '全部' } : x))} value=${range} onChange=${setRange} />`}>
       <${LineChart} series=${[{ name: '净资产', values: shown.map(p => p.net), color: 'var(--c1)' }]} x=${shown.map(p => p.date)} xType="date" yFmt=${x => fmt.compact(x, 1)} height=${270} /><//>` : html`<p class="muted">从今天开始记录，下个月就能看到变化曲线。</p>`}
     <${Panel} title="资产分布"><${ShareBar} items=${parts.map(k => ({ label: k.name ?? KIND_NAME[k.kind], value: k.value }))} fmt=${x => money(x)} /><//>

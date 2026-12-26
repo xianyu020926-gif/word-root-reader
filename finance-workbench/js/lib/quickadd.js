@@ -60,6 +60,8 @@ const DATES = [
 /* ───────────── 账户 ───────────── */
 
 const KIND_WORDS = { wallet: ['微信支付', '微信', '支付宝', '零钱通', '零钱', '余额宝', '电子钱包'], credit: ['信用卡', '花呗', '白条'], cash: ['现金', '现钱'], bank: ['工资卡', '银行卡', '储蓄卡', '借记卡'] };
+// 只属于某一家钱包的叫法
+const BRANDS = { 微信支付: '微信', 零钱通: '微信', 零钱: '微信', 余额宝: '支付宝' };
 const BANKS = { 招行: '招商', 工行: '工商', 建行: '建设', 农行: '农业', 中行: '中国银行', 交行: '交通银行', 邮储: '邮' };
 
 /** 账户的各种叫法 → [文字, 账户 id]，长的在前 */
@@ -67,7 +69,8 @@ export function accountWords(accounts) {
   const live = accounts.filter(a => !a.archived), out = [];
   const add = (w, a) => { if (a && w.length > 1 && !out.some(x => x[0] === w)) out.push([w, a.id]); };
   for (const a of live) for (const w of [a.name, ...String(a.alias ?? '').split(/[\s,，、/;；]+/)]) add(norm(w), a);
-  for (const [kind, words] of Object.entries(KIND_WORDS)) for (const w of words) add(w, live.find(a => a.name.includes(w)) ?? live.find(a => a.kind === kind));
+  const called = w => w && live.find(a => `${a.name} ${a.alias ?? ''}`.includes(w));
+  for (const [kind, words] of Object.entries(KIND_WORDS)) for (const w of words) add(w, called(w) ?? called(BRANDS[w]) ?? live.find(a => a.kind === kind));
   for (const [w, key] of Object.entries(BANKS)) add(w, live.find(a => a.name.includes(key)));
   return out.sort((a, b) => b[0].length - a[0].length);
 }
@@ -101,6 +104,8 @@ const EXPR = new RegExp(`(?:(?<=[\\s\\u4e00-\\u9fff])[+-]\\s*)?${ATOM}(?:\\s*[-+
 const COUNTER = /^(?:杯|个|份|张|瓶|斤|公斤|次|天|月|人|件|本|盒|号|楼|路|层|期|只|条|支|双|套|站|寸|代|分钟|小时|袋|包|罐|碗|串|桶|箱|位|年|kg|km|ml|gb|[gl](?![a-z]))/i;
 const CCY = [['JPY', /^\s*(?:日元|日币|円|jpy)/i], ['USD', /^\s*(?:美元|美金|美刀|刀|usd)/i], ['HKD', /^\s*(?:港币|港元|hkd)/i], ['EUR', /^\s*(?:欧元|eur|€)/i], ['GBP', /^\s*(?:英镑|gbp|£)/i], ['KRW', /^\s*(?:韩元|krw|₩)/i], ['TWD', /^\s*(?:台币|新台币|twd)/i], ['SGD', /^\s*(?:新加坡元|新币|sgd)/i], ['CNY', /^\s*(?:人民币|rmb|cny)/i], ['USD', /^\s*\$/]];
 const INCOME = /工资|薪水|薪资|奖金|报销|退款|返现|利息|分红|稿费|收到|收入|收款|入账|到账|进账|卖了|中奖/;
+// 「转 500 到平安银行」：是转账，只是没有这个账户，不能当支出记
+const UNKNOWN = /[转存](?![发让角眼])[^到入进至往]*(?:到|入|进|至|往)\s*[^\s\d]*(?:银行|卡|账户|证券|券商|理财|储蓄|钱包)/;
 const SEVEN = '七一一'; // 便利店名里的减号不能当算式或日期，先换掉再还原
 const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -154,6 +159,7 @@ export function parseQuick(input, { today: now, accounts = [], lastAccountId, su
   else if (debt && /还(?![书有是])/.test(full)) { type = 'transfer'; to = debt.id; from = other(to) ?? first('bank', to); }
   else if (plus || INCOME.test(bare)) type = 'income';
   else if (/[转存充]/.test(full) && dest) { type = 'transfer'; to = dest.id; from = other(to) ?? (lastAccountId !== to && live.some(a => a.id === lastAccountId) ? lastAccountId : first('bank', to) ?? first('wallet', to)); }
+  else if (UNKNOWN.test(bare)) { type = 'transfer'; from = mentions[0]?.id ?? (live.some(a => a.id === lastAccountId) ? lastAccountId : first('bank')); }
   else if (classify(bare)?.type === 'income') type = 'income';
   if (type !== 'transfer') from = mentions[0]?.id ?? (live.some(a => a.id === lastAccountId) ? lastAccountId : live[0]?.id);
 

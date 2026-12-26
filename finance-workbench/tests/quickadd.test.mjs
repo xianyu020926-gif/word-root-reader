@@ -65,6 +65,20 @@ test('整句：收入与转账', () => {
   is('转账 500 给小明', { type: 'expense', category: '人情/转账' });
   is('转角咖啡 32 微信', { type: 'expense', category: '餐饮/咖啡饮品' });
   assert.deepEqual(parseQuick('取现 500', { today: '2026-12-25', accounts: accounts.slice(0, 2) }).missing, ['toAccount']);
+  for (const s of ['转 500 到平安银行', '存 1000 进理财', '从工资卡转 300 到平安证券']) {
+    const r = q(s);
+    assert.deepEqual([r.type, r.missing], ['transfer', ['toAccount']], `${s}：认不出转入账户时要提示，不能记成支出`);
+  }
+  assert.equal(q('从工资卡转 300 到平安证券').accountId, 'bank');
+});
+
+test('钱包按牌子认', () => {
+  const list = [{ id: 'ali', name: '支付宝', kind: 'wallet' }, { id: 'new:微信', name: '微信', kind: 'wallet' }];
+  const at = (s, accounts) => parseQuick(s, { today: '2026-12-25', accounts, lastAccountId: 'ali' }).accountId;
+  assert.equal(at('午饭 35 微信', list), 'new:微信');
+  assert.equal(at('午饭 35 零钱', list), 'new:微信');
+  assert.equal(at('午饭 35 余额宝', list), 'ali');
+  assert.equal(at('午饭 35 微信', accounts), 'wx', '写在别名里的也算');
 });
 
 test('分类建议：规则 → 以往记录 → 词表', () => {
