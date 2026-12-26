@@ -217,6 +217,8 @@ const ai = {
 const MIME = { csv: 'text/csv;charset=utf-8', json: 'application/json', md: 'text/markdown;charset=utf-8', txt: 'text/plain;charset=utf-8', png: 'image/png', svg: 'image/svg+xml' };
 async function saveFile(filename, data, mime) {
   const kit = await import('../ui/kit.js');
+  // Excel 靠开头的 BOM 认出 UTF-8，没有它中文会乱码
+  if (typeof data === 'string' && filename.endsWith('.csv')) data = '\ufeff' + data.replace(/^\ufeff/, '');
   if (caps.downloads) {
     try {
       await caps.downloads.save({ filename, data });
@@ -229,7 +231,7 @@ async function saveFile(filename, data, mime) {
       }
     }
   } else if (state.kind !== 'claude') {
-    const blob = data instanceof Blob ? data : new Blob([filename.endsWith('.csv') ? '﻿' + data : data], { type: mime ?? MIME[filename.split('.').pop()] ?? 'application/octet-stream' });
+    const blob = data instanceof Blob ? data : new Blob([data], { type: mime ?? MIME[filename.split('.').pop()] ?? 'application/octet-stream' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = filename;

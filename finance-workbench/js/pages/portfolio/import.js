@@ -63,7 +63,7 @@ export function Import({ id, portfolios, onDone }) {
       </label>
       <${Textarea} value=${text} onInput=${setText} rows=${7} placeholder="或者把表格内容直接粘贴到这里，第一行是列名" aria-label="粘贴交易记录" />
     </div>
-    <div class="row"><${Button} size="sm" icon="download" onClick=${() => platform.saveFile('交易记录模板.csv', `\ufeff${TRANSACTION_TEMPLATE.replace(/^\ufeff/, '')}`)}>下载模板<//><${Button} size="sm" icon="download" onClick=${() => exportCsv(existing.filter(t => id === 'all' || t.portfolioId === id))}>导出现有交易<//>${text && html`<button type="button" class="link" onClick=${() => setText('')}>清空</button>`}</div>
+    <div class="row"><${Button} size="sm" icon="download" onClick=${() => platform.saveFile('交易记录模板.csv', TRANSACTION_TEMPLATE)}>下载模板<//><${Button} size="sm" icon="download" onClick=${() => exportCsv(existing.filter(t => id === 'all' || t.portfolioId === id))}>导出现有交易<//>${text && html`<button type="button" class="link" onClick=${() => setText('')}>清空</button>`}</div>
     ${table && html`<${Panel} title="对应列" sub=${table.known ? '已按列名自动对应，不对的可以改。' : '没认出列名，请至少指定日期、代码、数量和价格。'}>
       <div class="pf-map">
         <${Field} label="导入到"><${Select} value=${target} onChange=${setTarget} label="导入到" options=${portfolios.length ? portfolios.map(p => ({ value: p.id, label: p.name })) : [{ value: '', label: '新建「我的组合」' }]} /><//>
