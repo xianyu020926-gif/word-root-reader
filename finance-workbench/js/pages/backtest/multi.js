@@ -1,6 +1,6 @@
 // 多标的：同一策略跑一组标的；多策略：同一数据上比较几个策略。
 import { html, useMemo } from '../../vendor/preact.js';
-import { Button, Empty, Field, Note, Panel, Select, Seg, Stats, Sym, Table, toast, useLocal } from '../../ui/kit.js';
+import { Button, Empty, Field, Note, Panel, Select, Seg, Stats, Table, toast, useLocal } from '../../ui/kit.js';
 import { Heatmap, LineChart, Scatter } from '../../charts/basic.js';
 import { useCollection } from '../../core/store.js';
 import { dir, fmt } from '../../core/format.js';

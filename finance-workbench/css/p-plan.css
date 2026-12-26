@@ -13,6 +13,7 @@
 .tbl-plain .num { text-align: right; font-variant-numeric: tabular-nums; }
 .tx-items { display: grid; gap: 4px 20px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
 @media (max-width: 760px) { .gl-row { grid-template-columns: 1fr auto; } .gl-bar, .gl-say { grid-column: 1 / -1; } .gl-row > .row { grid-column: 2; grid-row: 1; } }
+.ln-prog { display: grid; gap: 4px; min-width: 118px; }
 .ln-pre { padding-bottom: 10px; border-bottom: 1px solid var(--rule-2); align-items: end; }
 /* 计算器 */
 .ca { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 36px; align-items: start; }

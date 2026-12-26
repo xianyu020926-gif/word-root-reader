@@ -122,7 +122,7 @@ export function WalkTab({ ctx }) {
   const g = useGrid(ctx), task = useTask(), { bars, options, n, ppy } = ctx, { combos } = g;
   const [metric, setMetric] = useLocal('bt.metric', 'sharpe'), [w, setW] = useLocal('bt.walk', { train: 3, test: 1, mode: 'roll' });
   const trainBars = Math.round(w.train * ppy), testBars = Math.max(5, Math.round(w.test * ppy)), windows = Math.max(0, Math.ceil((n - trainBars) / testBars)), can = windows >= 2 && combos.length > 0;
-  const tag = JSON.stringify([g.tag, metric, w]), m = METRICS[metric];
+  const tag = JSON.stringify([g.tag, metric, w]);
   const start = () => task.start(async opt => ({ ...await walkForward({ ...options, bars, strategy: g.tuned, grid: g.grid, metric, trainBars, testBars, anchored: w.mode === 'grow', ...opt }), metric, params: g.params }), tag);
   useEffect(() => {
     if (!can || combos.length * (n + windows * trainBars) > AUTO * 4 || task.tag === tag) return undefined;

@@ -1,5 +1,5 @@
 import { html, useEffect, useState } from '../../vendor/preact.js';
-import { Button, Disclosure, Field, Input, KV, Note, Seg, Select, confirmBox, toast } from '../../ui/kit.js';
+import { Disclosure, Field, Input, KV, Note, Select, confirmBox, toast } from '../../ui/kit.js';
 import { Num } from '../../ui/num.js';
 import { ORDER_TYPES, check } from '../../lib/paper.js';
 import { paper } from '../../core/paper.js';

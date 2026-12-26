@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 独立的 Preact 应用，不适用 Next.js / React 规则
+    "finance-workbench/**",
   ]),
 ]);
 

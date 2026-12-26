@@ -1,5 +1,5 @@
 import { html, useMemo } from '../../vendor/preact.js';
-import { Button, Panel, Seg, useLocal } from '../../ui/kit.js';
+import { Button, Seg, useLocal } from '../../ui/kit.js';
 import { Sparkline } from '../../charts/basic.js';
 import { cell, linesFor, median } from '../../lib/company.js';
 import { RATIOS, ratios } from '../../lib/valuation.js';

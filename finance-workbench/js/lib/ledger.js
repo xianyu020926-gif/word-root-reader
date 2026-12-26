@@ -276,7 +276,7 @@ export function monthSummary(entries, ym, convert = same) {
 
 /** 截至 end（'YYYY-MM'，默认本月）的最近 n 个月 → [{ym, income, expense, net}]，没有流水的月份为 0。 */
 export function monthlySeries(entries, n = 12, convert = same, end = localToday().slice(0, 7)) {
-  const out = Array.from({ length: Math.max(0, Math.min(1200, Math.floor(n) || 0)) }, (_, i, a) => ({ ym: shiftMonth(end, i - (Math.floor(n) - 1)), income: 0, expense: 0, net: 0 }));
+  const out = Array.from({ length: Math.max(0, Math.min(1200, Math.floor(n) || 0)) }, (_, i) => ({ ym: shiftMonth(end, i - (Math.floor(n) - 1)), income: 0, expense: 0, net: 0 }));
   const at = new Map(out.map(o => [o.ym, o]));
   for (const e of list(entries)) {
     const o = at.get(String(e.date).slice(0, 7));

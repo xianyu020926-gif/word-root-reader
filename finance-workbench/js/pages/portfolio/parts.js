@@ -40,7 +40,7 @@ export function useSlowHoldings(id, ms = 5000) {
   return useMemo(() => holdings(id), [id, tick, a, b, c, prefs]);
 }
 
-export const Two = ({ a, b, tone = 'muted' }) => html`<span class="pf-two"><span>${a}</span><small class=${tone}>${b}</small></span>`;
+export const Two = ({ a, b, tone = 'muted' }) => html`<span class="pf-two"><span class=${typeof a === 'string' && a.length <= 10 && !a.includes(' ') ? 'nowrap' : ''}>${a}</span><small class=${tone}>${b}</small></span>`;
 export const Bar = ({ value, max = 1 }) => html`<span class="pf-bar"><i style=${`width:${clamp(value / max || 0, 0, 1) * 100}%`}></i><b>${fmt.pct(value, 1)}</b></span>`;
 
 /* ───────────── 自建标的与手动报价 ───────────── */

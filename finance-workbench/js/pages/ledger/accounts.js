@@ -1,6 +1,6 @@
 // 账户：新建、编辑、归档、余额校准、信用卡账单。估值更新也给净资产页用。
 import { html, useMemo, useState } from '../../vendor/preact.js';
-import { Button, DateInput, Disclosure, Empty, Field, Icon, Input, KV, Menu, NumInput, Panel, Seg, Select, Stats, openModal, toast } from '../../ui/kit.js';
+import { Button, DateInput, Disclosure, Empty, Field, Icon, Input, Menu, NumInput, Panel, Seg, Select, Stats, openModal, toast } from '../../ui/kit.js';
 import { store, useCollection } from '../../core/store.js';
 import { useWorth } from '../../core/worth.js';
 import { holdings } from '../../core/holdings.js';

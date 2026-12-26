@@ -27,9 +27,9 @@ export function MyLoans() {
     <${DemoNote} names=${['loans']} />
     <${Stats} items=${[{ label: '剩余本金', value: fmt.cmoney(sum(l => l.s.balance), base) }, { label: '每月要还', value: fmt.money(sum(l => l.s.next?.payment ?? 0), base, 0) }, { label: '还要付的利息', value: fmt.cmoney(sum(l => l.s.r.totalInterest - l.s.interestPaid), base) }, { label: '下次还款', value: soon ? fmt.date(soon.s.next.date) : '都还清了', hint: soon?.name }]} />
     <${Panel} title="我的贷款" actions=${html`<${Button} size="sm" kind="primary" icon="plus" onClick=${() => editLoan()}>添加贷款<//>`}>
-      <${Table} rows=${rows} onRow=${l => setOpen(open === l.id ? null : l.id)} columns=${[
+      <${Table} stack rows=${rows} onRow=${l => setOpen(open === l.id ? null : l.id)} columns=${[
         { key: 'name', label: '名称', render: l => html`<strong>${l.name}</strong><br /><small class="muted">${fmt.pct(l.rate, 2)}，${METHODS.find(m => m.id === l.method)?.label ?? ''}</small>` },
-        { key: 'p', label: '进度', width: 160, render: l => html`<${Progress} value=${l.s.paid} max=${l.s.r.months} label=${l.name} /><small class="muted">第 ${l.s.paid} / ${l.s.r.months} 期</small>` },
+        { key: 'p', label: '进度', width: 160, render: l => html`<span class="ln-prog"><${Progress} value=${l.s.paid} max=${l.s.r.months} label=${l.name} /><small class="muted nowrap">第 ${l.s.paid} / ${l.s.r.months} 期</small></span>` },
         { key: 'balance', label: '剩余本金', align: 'r', render: l => fmt.money(l.s.balance, l.currency, 0) }, { key: 'next', label: '下次还款', align: 'r', render: l => (l.s.next ? html`${fmt.money(l.s.next.payment, l.currency)}<br /><small class="muted">${fmt.date(l.s.next.date)}</small>` : '已还清') },
         { key: 'end', label: '还清', align: 'r', hideSm: true, render: l => fmt.month(l.s.end?.slice(0, 7)) },
         { key: 'm', label: '', align: 'r', render: l => html`<${Menu} label="贷款操作" items=${[{ label: '编辑', icon: 'edit', onClick: () => editLoan(l) }, { label: '记一次提前还款', icon: 'plus', onClick: () => editLoan(l, true) }, { label: '导出还款计划', icon: 'download', onClick: () => exportRows(l.name, l.s.r.rows) }, { label: '删除', icon: 'trash', danger: true, onClick: () => toast('已删除贷款', { action: '撤销', onAction: store.remove('loans', l.id) }) }]} />` },

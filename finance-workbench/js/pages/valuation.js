@@ -16,7 +16,7 @@ import { SavedTab, SummaryTab, saveValuation } from './valuation/summary.js';
 
 const RF = { CNY: 'CN10Y', USD: 'US10Y', HKD: 'US10Y', JPY: 'JP10Y' };
 const env = ccy => ({ rf: +((market.quote(RF[ccy] ?? 'US10Y')?.price ?? 2.5) / 100).toFixed(4) });
-const EXTRA = 'fw.co-extra';
+const EXTRA = 'fw.ui.co-extra'; // 公司研究页用 useLocal('co-extra') 存的同行名单
 const extraPeers = symbol => { try { return JSON.parse(localStorage.getItem(EXTRA) ?? '{}')[symbol] ?? []; } catch { return []; } };
 const factsOf = (symbol, form) => { const st = symbol && market.statements(symbol); return st ? factsFrom({ inst: market.get(symbol), f: market.fundamentals(symbol), st, closes: market.closes(symbol).c }) : form ? factsFromForm(form) : null; };
 

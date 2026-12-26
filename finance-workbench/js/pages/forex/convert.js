@@ -1,5 +1,5 @@
 import { html, useMemo } from '../../vendor/preact.js';
-import { Button, Field, IconButton, Loading, Note, NumInput, Panel, Seg, Select, Stats, Table, useLocal } from '../../ui/kit.js';
+import { Field, IconButton, Loading, Note, NumInput, Panel, Seg, Select, Stats, Table, useLocal } from '../../ui/kit.js';
 import { LineChart } from '../../charts/basic.js';
 import { fx } from '../../core/fx.js';
 import { useDoc } from '../../core/store.js';

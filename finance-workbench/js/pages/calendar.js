@@ -1,6 +1,6 @@
 // 财经日历：月历、列表、倒计时，自己的日程与账单、还款放在一起。
 import { html, useEffect, useMemo, useState } from '../vendor/preact.js';
-import { Badge, Button, DateInput, DemoNote, Empty, Field, IconButton, Input, Menu, Page, Panel, Seg, Select, SymbolPicker, Tabs, Textarea, openModal, toast, useLocal } from '../ui/kit.js';
+import { Badge, Button, DateInput, DemoNote, Empty, Field, IconButton, Input, Menu, Page, Panel, Select, SymbolPicker, Tabs, Textarea, openModal, toast, useLocal } from '../ui/kit.js';
 import { CHECKED, KINDS, eventsBetween, shortTitle, toIcs } from '../lib/events.js';
 import { store, useCollection } from '../core/store.js';
 import { market } from '../core/market.js';

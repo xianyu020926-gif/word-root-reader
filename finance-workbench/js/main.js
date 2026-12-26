@@ -83,6 +83,7 @@ const ACTIONS = [
   { name: '查看快捷键', icon: 'keyboard', keys: 'kuaijiejian shortcut', run: () => showKeys() },
 ];
 let terms = null;
+let calcs = null;
 function Palette({ close }) {
   const [q, setQ] = useState('');
   const [at, setAt] = useState(0);
@@ -90,6 +91,7 @@ function Palette({ close }) {
   const list = useRef();
   useEffect(() => {
     if (!terms) import('./lib/glossary.js').then(m => { terms = m.TERMS ?? []; bump(1); }, () => { terms = []; });
+    if (!calcs) import('./pages/calculators/list.js').then(m => { calcs = m.CALCS; bump(2); }, () => { calcs = []; });
   }, []);
   const groups = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -99,8 +101,10 @@ function Palette({ close }) {
       .map(i => ({ key: i.symbol, icon: 'candles', label: i.name, hint: `${i.symbol} · ${i.sector || TYPE_NAME[i.type]}`, run: () => go('chart', { symbol: i.symbol }) }));
     const acts = ACTIONS.filter(a => !s || hit(a.name, a.keys)).map(a => ({ key: a.name, icon: a.icon, label: a.name, run: a.run }));
     const words = s && terms ? terms.filter(t => hit(t.zh, t.en, t.ja, t.kana, t.abbr)).slice(0, 5).map(t => ({ key: `t-${t.id}`, icon: 'dictionary', label: t.zh, hint: `${t.en} ${t.ja}`, run: () => go('glossary', { term: t.id }) })) : [];
-    return [['标的', syms], ['页面', pages], ['操作', acts], ['术语', words]].sort((a, b) => (s ? 0 : a[0] === '页面' ? -1 : b[0] === '页面' ? 1 : 0)).filter(g => g[1].length);
-  }, [q, terms]);
+    const tools = s && calcs ? calcs.filter(c => hit(c.name, c.desc, c.id)).slice(0, 4).map(c => ({ key: `c-${c.id}`, icon: 'calculator', label: c.name, hint: '计算器', run: () => go('calculators', { calc: c.id }) })) : [];
+    const ask = q.trim().length > 1 ? [{ key: 'ask', icon: 'spark', label: `问 AI 分析师：${q.trim()}`, run: () => go('assistant', { prompt: q.trim() }) }] : [];
+    return [['标的', syms], ['页面', pages], ['操作', acts], ['计算器', tools], ['术语', words], ['AI', ask]].sort((a, b) => (s ? 0 : a[0] === '页面' ? -1 : b[0] === '页面' ? 1 : 0)).filter(g => g[1].length);
+  }, [q, terms, calcs]);
   const flat = groups.flatMap(g => g[1]);
   const run = x => {
     if (!x) return;
@@ -110,7 +114,7 @@ function Palette({ close }) {
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); }, [at]);
   let i = -1;
   return html`<div class="pal">
-    <div class="pal-in"><${Icon} name="search" /><input type="text" autofocus autocomplete="off" spellcheck=${false} placeholder="搜索标的、页面、操作、术语" aria-label="搜索" value=${q}
+    <div class="pal-in"><${Icon} name="search" /><input type="text" autofocus autocomplete="off" spellcheck=${false} placeholder="搜索标的、页面、计算器、术语，或直接提问" aria-label="搜索" value=${q}
       onInput=${e => { setQ(e.currentTarget.value); setAt(0); }}
       onKeyDown=${e => {
         if (e.isComposing) return;
@@ -120,11 +124,11 @@ function Palette({ close }) {
         } else if (e.key === 'Enter') run(flat[at]);
       }} /><${IconButton} icon="x" label="关闭" onClick=${() => close()} /></div>
     <div class="pal-l" ref=${list}>
+      ${!flat.some(x => x.key !== 'ask') && html`<p class="pal-none">没有找到"${q}"。可以试试代码、中文名或拼音首字母。</p>`}
       ${groups.map(([name, items]) => html`<div key=${name}><h3>${name}</h3>${items.map(x => {
         const k = ++i;
         return html`<button key=${x.key} type="button" aria-selected=${k === at} onPointerMove=${() => k !== at && setAt(k)} onClick=${() => run(x)}><${Icon} name=${x.icon} />${x.label}${x.hint && html`<small>${x.hint}</small>`}</button>`;
       })}</div>`)}
-      ${!flat.length && html`<p class="pal-none">没有找到"${q}"。可以试试代码、中文名或拼音首字母。</p>`}
     </div>
     <div class="pal-f"><span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 打开</span><span><kbd>Esc</kbd> 关闭</span></div>
   </div>`;

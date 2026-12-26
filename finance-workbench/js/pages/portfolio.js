@@ -27,13 +27,14 @@ function Figures({ id, base }) {
   const h = useHoldings(id), curve = useCurve(id, base), last = curve[curve.length - 1];
   const r = useMemo(() => { const t = twr(curve); return { t, irr: t.days >= 90 ? mwr(curve) : mwrPeriod(curve) }; }, [curve]);
   const M = x => fmt.money(x, base, 0), S = x => fmt.smoney(x, base, 0), profit = h.total - (last?.invested ?? 0), short = !(r.t.days >= 90);
-  return html`<${Stats} class="pf-stats" items=${[
+  const [all, setAll] = useLocal('pf.allStats', false);
+  return html`<${Stats} class=${`pf-stats${all ? ' is-all' : ''}`} items=${[
     { label: '总资产', value: M(h.total), hint: last && `净投入 ${M(last.invested)}` }, { label: '今日盈亏', value: S(h.dayChange), delta: fmt.spct(h.dayPct), dir: dir(h.dayChange) },
     { label: '累计盈亏', value: S(profit), delta: last?.invested > 0 ? fmt.spct(profit / last.invested) : undefined, dir: dir(profit) },
     { label: '时间加权收益率', value: fmt.spct(r.t.total), dir: dir(r.t.total), hint: short ? '不足 90 天，不折算年化' : `年化 ${fmt.spct(r.t.annual)}` }, { label: '资金加权收益率', value: fmt.spct(r.irr), dir: dir(r.irr), hint: short ? '按入金时间计算' : '年化，按入金时间（XIRR）' },
     { label: '持仓市值', value: M(h.marketValue), hint: `${h.positions.length} 只` }, { label: '现金', value: M(h.cash), hint: `占 ${fmt.pct(h.cash / h.total, 1)}` },
     { label: '浮动盈亏', value: S(h.unrealized), delta: fmt.spct(h.unrealized / h.invested), dir: dir(h.unrealized) }, { label: '已实现盈亏', value: S(h.realized), dir: dir(h.realized) }, { label: '累计分红', value: M(h.dividends) },
-  ]} />`;
+  ]} /><button type="button" class="link pf-more" aria-expanded=${all} onClick=${() => setAll(!all)}>${all ? '收起' : '再看市值、现金、浮动盈亏等 5 项'}</button>`;
 }
 
 const PROMPT = '根据数据给这个组合做一次体检，分四段：一、结构与集中度；二、主要风险，包括汇率和单一持仓；三、收益从哪里来；四、最值得进一步核对的三个问题。每段不超过三句，引用数据里的数字。不要给买卖指令或目标价。数据来自模拟行情时请说明。';

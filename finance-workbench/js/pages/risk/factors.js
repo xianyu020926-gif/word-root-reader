@@ -1,8 +1,8 @@
 // 因子暴露与流动性。
 import { html, useMemo } from '../../vendor/preact.js';
-import { Disclosure, Field, Panel, Seg, Slider, Stats, Table, useLocal } from '../../ui/kit.js';
+import { Disclosure, Field, Panel, Seg, Slider, Table, useLocal } from '../../ui/kit.js';
 import { BarChart, ShareBar } from '../../charts/basic.js';
-import { market, useHistory } from '../../core/market.js';
+import { market } from '../../core/market.js';
 import { fx } from '../../core/fx.js';
 import { estimateFees } from '../../core/fees.js';
 import { fmt } from '../../core/format.js';

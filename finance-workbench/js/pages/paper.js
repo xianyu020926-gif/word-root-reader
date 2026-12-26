@@ -1,10 +1,10 @@
 // 模拟交易：看盘、下单、持仓、挂单、复盘。撮合在 core/paper.js。
 import { html, useEffect, useMemo, useState } from '../vendor/preact.js';
-import { Button, Change, Note, Page, Panel, Seg, Stats, SymbolPicker, Tabs, toast, useLocal } from '../ui/kit.js';
+import { Button, Change, Note, Page, Seg, Stats, SymbolPicker, Tabs, toast, useLocal } from '../ui/kit.js';
 import { KLine } from '../charts/kline.js';
 import { paper, usePaper } from '../core/paper.js';
 import { market, useQuote, useTick } from '../core/market.js';
-import { store } from '../core/store.js';
+
 import { go } from '../core/router.js';
 import { fmt } from '../core/format.js';
 import { Ticket } from './paper/ticket.js';

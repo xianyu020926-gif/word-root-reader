@@ -1,5 +1,5 @@
 import { html, useEffect, useMemo, useState } from '../../vendor/preact.js';
-import { Button, DateInput, DemoNote, Empty, Field, Input, Menu, Panel, Progress, Select, Stats, Table, openModal, promptBox, toast } from '../../ui/kit.js';
+import { Button, DateInput, DemoNote, Empty, Field, Input, Menu, Panel, Progress, Select, Stats, openModal, promptBox, toast } from '../../ui/kit.js';
 import { Num } from '../../ui/num.js';
 import { LineChart } from '../../charts/basic.js';
 import { grow, nper, pmt } from '../../lib/tvm.js';

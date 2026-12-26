@@ -49,6 +49,7 @@ export function ListTab({ L, month, setMonth, filter: f, setFilter }) {
   const { cur, prev, running } = useMemo(() => comparePeriods(L.entries, month, now, L.convert), [L, month, now]);
   const rows = useMemo(() => newestFirst(filterEntries(f.scope === 'all' ? L.entries : L.entries.filter(e => e.date.startsWith(f.scope === 'year' ? month.slice(0, 4) : month)), f, L.nameOf)), [L, month, f]);
   const days = useMemo(() => groupDays(rows.slice(0, shown), L.convert), [rows, shown, L]), sum = type => rows.reduce((s, e) => (e.type === type ? s + L.convert(e.amount, e.currency, e.date) : s), 0);
+  const dp = Math.max(cur.expense, cur.income, Math.abs(cur.net)) >= 1e4 ? 0 : 2; // 上万时不显示分，手机上才放得下
   const vs = k => (prev[k] > 0 ? `比上月${running ? '同期' : ''} ${fmt.spct(cur[k] / prev[k] - 1, 0)}` : `上月${running ? '同期' : ''}没有`), last = L.entries.reduce((m, e) => (e.date > m ? e.date : m), '').slice(0, 7);
   const chosen = picked ? rows.filter(e => picked.has(e.id)) : [], toggle = id => { const s = new Set(picked); if (!s.delete(id)) s.add(id); setPicked(s); };
   const bulk = {
@@ -64,7 +65,7 @@ export function ListTab({ L, month, setMonth, filter: f, setFilter }) {
   };
   return html`<${QuickLine} L=${L} />
     <${MonthNav} value=${month} onChange=${setMonth} max=${last} />
-    <${Stats} class="lg-stats" items=${[{ label: '支出', value: fmt.money(cur.expense, L.base), hint: vs('expense') }, { label: '收入', value: fmt.money(cur.income, L.base), hint: vs('income') }, { label: '结余', value: fmt.money(cur.net, L.base), hint: cur.income > 0 ? `占收入 ${fmt.pct(cur.saveRate, 0)}` : '还没有收入' }]} />
+    <${Stats} class="lg-stats" items=${[{ label: '支出', value: fmt.money(cur.expense, L.base, dp), hint: vs('expense') }, { label: '收入', value: fmt.money(cur.income, L.base, dp), hint: vs('income') }, { label: '结余', value: fmt.money(cur.net, L.base, dp), hint: cur.income > 0 ? `占收入 ${fmt.pct(cur.saveRate, 0)}` : '还没有收入' }]} />
     <div class="grid g21"><div class="stack">
       <div class="lg-find"><${Input} type="search" value=${f.q} onInput=${q => set({ q })} label="搜索流水" placeholder="搜对方、备注、标签" /><${Button} icon="filter" pressed=${open} onClick=${() => setOpen(!open)}>筛选${n > 0 ? ` ${n}` : ''}<//><${Button} icon="check" pressed=${!!picked} onClick=${() => setPicked(picked ? null : new Set())}>多选<//></div>
       ${open && html`<${Filters} L=${L} f=${f} set=${set} />`}

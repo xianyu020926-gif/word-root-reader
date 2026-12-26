@@ -1,10 +1,6 @@
 // K 线图引擎：数据与布局、主画布和十字光标画布的绘制、画线的增删改。手势在 kline-input.js。
 import { INDICATORS } from '../lib/indicators.js';
-import {
-  Viewport, PriceScale, fmt, clamp, cleanBars, alignShift, sameBars, sameSeries, floorIndex, extent, heikin, guessDp, valueFormat, bigNumber, decimals,
-  priceTicks, percentTicks, spreadLabels, isIntraday, intervalName, barStep, barText, timeToIndex, indexToTime,
-  timeWeights, pickTicks, tickText, spanText,
-} from './kline-scale.js';
+import { Viewport, PriceScale, fmt, clamp, cleanBars, alignShift, sameBars, sameSeries, floorIndex, extent, heikin, guessDp, valueFormat, bigNumber, decimals, priceTicks, percentTicks, spreadLabels, intervalName, barStep, barText, timeToIndex, indexToTime, timeWeights, pickTicks, tickText, spanText } from './kline-scale.js';
 import { shapeOf, hitShape, normalizeDrawings, createDrawing } from './kline-tools.js';
 import { OVER, MAIN, Pen, paintCandles, paintLine, paintArea, paintBars, paintDots, paintCloud, paintPrims, isUp } from './kline-draw.js';
 import { Theme, withAlpha } from './kline-theme.js';
@@ -763,8 +759,9 @@ export class KLineChart {
       const x = vp.x(i), y = s.y(view[i][k]);
       const text = pane.show(view[i][k]);
       const w = 19 + pen.textWidth(text, 12);
-      // 朝空的一侧引线；两侧都被买卖点或价格线名称占着就不标，免得叠在一起
-      const free = (d) => !pane.marks.some((m) => m.side === side && (vp.x(m.i) - x) * d > 0 && (vp.x(m.i) - x) * d < w + 12)
+      // 朝空的一侧引线；放不下，或两侧都被买卖点、价格线名称占着就不标，免得叠在一起或被裁掉
+      const free = (d) => (d < 0 ? x - w > 0 : x + w < f.plotW)
+        && !pane.marks.some((m) => m.side === side && (vp.x(m.i) - x) * d > 0 && (vp.x(m.i) - x) * d < w + 12)
         && !pane.tags.some(({ name: t }) => t && y > t.y - 8 && y < t.y + t.h + 8 && (d < 0 ? x - w < t.x + t.w + 4 : x < t.x + t.w));
       const d = [x > f.plotW / 2 ? -1 : 1, x > f.plotW / 2 ? 1 : -1].find(free);
       if (!d) continue;
@@ -813,7 +810,6 @@ export class KLineChart {
   }
 
   #paintTags(pen, f, pane) {
-    const { theme } = this;
     f.grips = [];
     for (const t of pane.tags) {
       pen.tag(t.text, f.plotW + 1, t.at, { w: f.w - f.plotW - 1, h: TAG, bg: t.bg, pad: 5, r: 0 });

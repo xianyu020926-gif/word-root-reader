@@ -211,6 +211,8 @@ export function Table({ columns, rows, rowKey, onRow, sort, empty = '暂无数�
   }, [rows, order, columns]);
   const click = col => setOrder(o => (o?.key !== col.key ? { key: col.key, dir: col.align === 'r' ? 'desc' : 'asc' } : { key: col.key, dir: o.dir === 'desc' ? 'asc' : 'desc' }));
   const key = rowKey ?? ((r, i) => r.id ?? r.symbol ?? i);
+  // 日期和短词不拆成两行
+  const whole = x => typeof x === 'string' && x.length <= 10 && !/\s/.test(x);
   const cls = col => cx(col.align === 'r' && 'num', col.align === 'c' && 'c', col.hideSm && 'hide-sm', col.class);
   if (!rows.length) return typeof empty === 'string' ? html`<p class="tbl-empty">${empty}</p>` : empty;
   return html`<div class=${cx('tbl', stack && 'tbl-stack', sorted.length <= 300 && 'tbl-pin', c)}>
@@ -221,7 +223,10 @@ export function Table({ columns, rows, rowKey, onRow, sort, empty = '暂无数�
       <tbody>${sorted.slice(0, limit).map((r, i) => html`<tr key=${key(r, i)} class=${onRow ? 'hit' : ''} tabindex=${onRow ? 0 : undefined}
         onClick=${onRow && (e => { if (!e.target.closest('button,a,input,select,label')) onRow(r); })}
         onKeyDown=${onRow && (e => { if (e.key === 'Enter' && e.target === e.currentTarget) onRow(r); })}>
-        ${cols.map(col => html`<td key=${col.key} class=${cls(col)} data-l=${typeof col.label === 'string' ? col.label : undefined}>${col.render ? col.render(r, i) : r[col.key]}</td>`)}
+        ${cols.map(col => {
+          const x = col.render ? col.render(r, i) : r[col.key];
+          return html`<td key=${col.key} class=${cx(cls(col), whole(x) && 'nowrap')} data-l=${typeof col.label === 'string' ? col.label : undefined}>${stack && x != null && x !== '' && x !== false ? html`<span class="cell">${x}</span>` : x}</td>`;
+        })}
       </tr>`)}</tbody>
       ${foot && html`<tfoot>${foot}</tfoot>`}
     </table>

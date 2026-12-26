@@ -4,7 +4,7 @@ import { Scatter } from '../../charts/basic.js';
 import { rank } from '../../lib/company.js';
 import { market } from '../../core/market.js';
 import { go } from '../../core/router.js';
-import { fmt } from '../../core/format.js';
+
 import { capCny, medians, show, yi } from './shared.js';
 
 const AXES = [['pe', '市盈率', 'mult'], ['pb', '市净率', 'mult'], ['ps', '市销率', 'mult'], ['evEbitda', 'EV / EBITDA', 'mult'], ['roe', 'ROE', 'pct'], ['grossMargin', '毛利率', 'pct'], ['netMargin', '净利率', 'pct'], ['revGrowth', '收入增速', 'pct'], ['profitGrowth', '利润增速', 'pct'], ['dividendYield', '股息率', 'pct'], ['debtRatio', '资产负债率', 'pct']];

@@ -1,10 +1,10 @@
 // 导入导出：支付宝、微信、银行 CSV，任意表格指定列，几行文字，或交给 AI 识别；先预览再写入。
 import { html, useMemo, useState } from '../../vendor/preact.js';
-import { Badge, Button, Check, DateInput, Disclosure, Empty, Field, IconButton, Input, Note, Panel, Select, Table, Textarea, cx, toast } from '../../ui/kit.js';
+import { Badge, Button, Check, DateInput, Disclosure, Field, IconButton, Input, Note, Panel, Select, Table, Textarea, cx, toast } from '../../ui/kit.js';
 import { store } from '../../core/store.js';
 import { platform, usePlatform } from '../../core/platform.js';
 import { addMonths, fmt, today, uid } from '../../core/format.js';
-import { CATEGORIES, categoryInfo, parseBill } from '../../lib/ledger.js';
+import { CATEGORIES, parseBill } from '../../lib/ledger.js';
 import { decode, parse } from '../../lib/csv.js';
 import { accountWords, parseQuick } from '../../lib/quickadd.js';
 import { applyRules, exportCsv, fromColumns, guessColumns, markDuplicates, parseOwn } from '../../lib/quickadd-bill.js';

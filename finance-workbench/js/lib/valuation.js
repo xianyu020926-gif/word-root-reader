@@ -366,7 +366,7 @@ export function piotroski(cur, prev) {
     const known = ok(a, b);
     return { key, group, name, pass: known && test(a, b), known, desc: known ? desc : '缺少数据，按未通过计' };
   };
-  const up = (a, b) => a > b, down = (a, b) => a < b;
+  const up = (a, b) => a > b;
   const accrual = div(c.cfo, c.totalAssets);
   const items = [
     item('roa', '盈利', '资产收益率为正', roa(c), 0, up, `净利润 ÷ 总资产 = ${pc(roa(c))}`),

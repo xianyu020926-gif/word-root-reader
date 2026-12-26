@@ -33,10 +33,14 @@
 .pf-rf { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-1); white-space: nowrap; }
 .pf-rf > :last-child { width: 92px; }
 @media (min-width: 761px) {
+  .pf-more { display: none; }
   .pf-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .pf-stats > div:nth-child(5n+1) { padding-left: 0; border-left: 0; }
 }
 @media (max-width: 760px) {
+  .pf-more { justify-self: start; min-height: 32px; }
+  .pf-stats:not(.is-all) > div:nth-child(n+6) { display: none; }
+  .pf-stats:not(.is-all) > div:nth-child(5) { grid-column: 1 / -1; }
   .pf-filters > * { flex: 1 1 40%; }
 }
 

@@ -6,7 +6,7 @@ import { LineChart, ShareBar } from '../charts/basic.js';
 import { store, useCollection } from '../core/store.js';
 import { useWorth, useWorthSeries } from '../core/worth.js';
 import { useCurve } from '../core/curve.js';
-import { fmt, today, ym } from '../core/format.js';
+import { fmt, today } from '../core/format.js';
 import { go } from '../core/router.js';
 import { KIND_NAME, balances } from '../lib/ledger.js';
 import { habits } from '../lib/networth.js';
@@ -42,7 +42,7 @@ export default function NetWorth() {
     <section class="nw-top"><div><span class="muted">净资产</span><strong class="num">${money(w.net)}</strong></div><${Stats} items=${[{ label: '比上月底', value: diff(before), hint: rate(before) }, { label: '今年以来', value: diff(year), hint: rate(year) }, { label: '资产', value: money(w.assets) }, { label: '负债', value: money(w.liabilities) }]} /></section>
     ${shown.length > 1 ? html`<${Panel} title="每月变化" sub="每月底的净资产，最后一点是现在" actions=${series.length > 13 && html`<${Seg} label="时间范围" items=${[{ id: '12', label: '一年' }, { id: '24', label: '两年' }, { id: 'all', label: '全部' }].slice(0, series.length > 25 ? 3 : 2).map((x, i, a) => (i === a.length - 1 ? { id: 'all', label: '全部' } : x))} value=${range} onChange=${setRange} />`}>
       <${LineChart} series=${[{ name: '净资产', values: shown.map(p => p.net), color: 'var(--c1)' }]} x=${shown.map(p => p.date)} xType="date" yFmt=${x => fmt.compact(x, 1)} height=${270} /><//>` : html`<p class="muted">从今天开始记录，下个月就能看到变化曲线。</p>`}
-    <${Panel} title="资产分布"><${ShareBar} items=${parts.map((k, i) => ({ label: k.name ?? KIND_NAME[k.kind], value: k.value }))} fmt=${x => money(x)} /><//>
+    <${Panel} title="资产分布"><${ShareBar} items=${parts.map(k => ({ label: k.name ?? KIND_NAME[k.kind], value: k.value }))} fmt=${x => money(x)} /><//>
     ${series.length > 1 && html`<div class="grid g2"><${Change} L=${L} series=${series} curve=${curve} w=${w} /><${Mix} L=${L} series=${series} curve=${curve} w=${w} /></div>`}
     <div class="grid g2"><${Ratios} L=${L} w=${w} habit=${habit} now=${now} /><${Future} L=${L} w=${w} series=${series} habit=${habit} now=${now} /></div>
     ${GROUPS.map(([title, kinds]) => { const list = L.accounts.filter(a => !a.archived && kinds.includes(a.kind)); return list.length > 0 && html`<${Panel} key=${title} title=${title} actions=${html`<span class="num muted">${money(kinds.includes('bank') ? cash : w.byKind.filter(k => kinds.includes(k.kind)).reduce((s, k) => s + k.value, 0))}</span>`}><ul class="lg-list">${list.map(a => html`<${AccountRow} key=${a.id} a=${a} L=${L} balance=${bal[a.id]} show=${f => go('ledger', f)} />`)}</ul><//>`; })}
