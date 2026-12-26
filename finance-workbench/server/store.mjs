@@ -4,6 +4,19 @@ import { join } from 'node:path';
 
 export const STORE_LIMIT = 20e6;
 
+const wait = ms => new Promise(ok => { setTimeout(ok, ms); });
+/** Windows 上杀毒软件或索引服务可能正开着目标文件，改名会被拒绝，稍等再试 */
+export async function replaceFile(from, to, move = rename) {
+  for (let i = 0; ; i++) {
+    try {
+      return await move(from, to);
+    } catch (e) {
+      if (i === 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+      await wait(20 * 2 ** i);
+    }
+  }
+}
+
 export function createStore(dir) {
   const file = join(dir, 'store.json');
   let queue = Promise.resolve();
@@ -36,7 +49,7 @@ export function createStore(dir) {
     } finally {
       await handle.close();
     }
-    await rename(temp, file);
+    await replaceFile(temp, file);
   }
 
   // 读写排队，一次只做一件

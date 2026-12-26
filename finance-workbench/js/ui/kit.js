@@ -241,7 +241,7 @@ export function Change({ value, pct, dp = 2, plain, currency }) {
   return html`<span class=${cx('chg', d)}>${mark && html`<i aria-hidden="true">${mark}</i>`}${value !== undefined && html`<span>${currency ? fmt.smoney(value, currency) : fmt.signed(value, dp)}</span>`}${pct !== undefined && html`<span>${fmt.spct(pct)}</span>`}</span>`;
 }
 export function SourceTag({ source }) {
-  const t = { sim: '模拟', history: '真实历史', manual: '手动', csv: '导入', ai: 'AI 检索', live: '实时', custom: '自定义' }[source];
+  const t = { sim: '模拟', history: '真实历史', manual: '手动', csv: '导入', ai: 'AI 检索', live: '公开行情', custom: '自定义' }[source];
   return t ? html`<span class=${cx('src', `src-${source}`)}>${t}</span>` : null;
 }
 export function Sym({ symbol, sub, to = 'chart', tag }) {

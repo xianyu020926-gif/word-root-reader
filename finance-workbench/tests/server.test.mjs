@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp, ROOT } from '../server/app.mjs';
 import { createLive } from '../server/live.mjs';
+import { replaceFile } from '../server/store.mjs';
 import { parseSymbol, currencyOf } from '../server/symbols.mjs';
 import { createUpstream } from '../server/upstream.mjs';
 import { loadHistoryFile } from '../js/core/history.js';
@@ -92,13 +93,15 @@ test('静态文件：不能越出目录，也不提供点开头的文件', async
   await mkdir(join(root, 'js'), { recursive: true });
   await mkdir(join(root, '.data'));
   await Promise.all([[root, 'index.html'], [root, '.env'], [root, '.data/store.json'], [dir, 'secret.txt']].map(([at, name]) => writeFile(join(at, name), name === 'index.html' ? '首页' : '机密')));
-  await symlink(join(dir, 'secret.txt'), join(root, 'link.txt'));
-  await symlink(dir, join(root, 'up'));
+  // Windows 上建文件链接要管理员权限，建不了就只测目录联接（junction，不要权限；其他系统会忽略这个参数）
+  await symlink(join(dir, 'secret.txt'), join(root, 'link.txt')).catch(e => { if (process.platform !== 'win32') throw e; });
+  await symlink(dir, join(root, 'up'), 'junction');
+  await symlink(join(root, '.data'), join(root, 'DATA~1'), 'junction'); // 模拟 Windows 短文件名
   const { port } = await start({ root });
   assert.equal((await raw(port, '/?x=1')).text, '首页');
   for (const path of [
     '/../secret.txt', '/..%2fsecret.txt', '/%2e%2e/secret.txt', '/js/..%2f..%2fsecret.txt', '/js%5c..%5c..%5csecret.txt', '/%2fetc/passwd', '///etc/passwd', '/link.txt', '/up/secret.txt',
-    '/.env', '/%2eenv', '/.data/store.json', '/js/%2e%2e/%2edata/store.json', '/a%00.js', '/%zz', '/none.js', '/js/',
+    '/.env', '/%2eenv', '/.data/store.json', '/DATA~1/store.json', '/js/%2e%2e/%2edata/store.json', '/a%00.js', '/%zz', '/none.js', '/js/',
   ]) {
     const res = await raw(port, path);
     assert.equal(res.status, 404, path);
@@ -160,7 +163,7 @@ test('数据文件：保存、读回、权限、忽略规则、损坏时留底',
   const data = { shards: [{ n: 'notes', k: '', items: { a: { id: 'a', title: '笔记 📒' } } }] };
   assert.deepEqual(await (await put(JSON.stringify(data))).json(), { ok: true });
   assert.deepEqual((await get()).data, data);
-  assert.equal((await stat(join(dataDir, 'store.json'))).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal((await stat(join(dataDir, 'store.json'))).mode & 0o777, 0o600); // Windows 没有这种权限位
   assert.equal(await readFile(join(dataDir, '.gitignore'), 'utf8'), '*\n');
 
   // 并发保存：最后得到其中一份完整内容，不留临时文件
@@ -180,6 +183,22 @@ test('数据文件：保存、读回、权限、忽略规则、损坏时留底',
   await writeFile(join(dataDir, 'store.json'), '{"shards":[');
   assert.equal((await get()).data, null);
   assert.ok((await readdir(dataDir)).some(f => f.startsWith('store.broken-')));
+});
+
+test('改名被占用时稍等再试，别的错误和一直占用照常报出来', async () => {
+  const flaky = (code, times) => {
+    let n = 0;
+    return Object.assign(async () => { if (n++ < times) throw Object.assign(new Error(code), { code }); }, { count: () => n });
+  };
+  const busy = flaky('EPERM', 2);
+  await replaceFile('a', 'b', busy);
+  assert.equal(busy.count(), 3);
+  const gone = flaky('ENOENT', 9);
+  await assert.rejects(replaceFile('a', 'b', gone), { code: 'ENOENT' });
+  assert.equal(gone.count(), 1);
+  const stuck = flaky('EBUSY', 99);
+  await assert.rejects(replaceFile('a', 'b', stuck), { code: 'EBUSY' });
+  assert.equal(stuck.count(), 6);
 });
 
 /* ---------- 代码写法 ---------- */

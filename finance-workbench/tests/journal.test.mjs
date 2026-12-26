@@ -55,7 +55,7 @@ test('日历、ISO 周与复盘正文', () => {
 });
 
 test('从平仓记录导入，盈亏不变', () => {
-  const fills = [{ side: 'sell', symbol: 'A', qty: 100, price: 9, fee: 2, status: 'filled', t: Date.parse('2026-02-03T04:00:00Z') }, { side: 'buy', symbol: 'A', qty: 100, price: 10, fee: 1, status: 'filled', t: Date.parse('2026-01-05T04:00:00Z') }, { side: 'buy', symbol: 'A', qty: 1, price: 1, status: 'cancelled', t: 1 }];
+  const fills = [{ side: 'sell', symbol: 'A', qty: 100, price: 9, fee: 2, status: 'filled', t: +new Date(2026, 1, 3, 12) }, { side: 'buy', symbol: 'A', qty: 100, price: 10, fee: 1, status: 'filled', t: +new Date(2026, 0, 5, 12) }, { side: 'buy', symbol: 'A', qty: 1, price: 1, status: 'cancelled', t: 1 }];
   const { closed } = positions(fillsToTransactions(fills, () => 'CNY'));
   const [j] = fromClosed(closed, 'paper');
   near(result(j).pnl, -103);

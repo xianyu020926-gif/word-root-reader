@@ -317,7 +317,7 @@ parse(text)→{header,rows} stringify(rows,cols) parseBars(text)→{bars,format,
 其他        glossary{term} data{tab} calculators{tool} assistant{prompt} portfolio{tab,id} markets{tab} company{tab} goals{tab} loans{tab}
 ```
 
-**共享模块**（谁负责实现见分工，其他页面只调用）
+**共享模块**（各页面共用，改之前先看有谁在用）
 ```js
 lib/events.js     eventsBetween(from, to, {user=[], symbols=[], recurring=[], loans=[]}) → [{id,date,time?,title,kind,symbol?,note?,source:'rule'|'user'|'bill'}]  // 按日期升序
 lib/glossary.js   TERMS → [{id,zh,en,ja,kana,abbr,cat,def,formula?,example?}]   CATEGORIES
@@ -329,7 +329,7 @@ core/fees.js      estimateFees(inst,side,qty,price)→{fee,tax}  feePreset(key) 
 market.elapsed(symbol)  当天日线走完的比例，算量比要除以它；一年按 365 根日线（模拟市场每天交易），"52 周"一律按最近 365 天
 ```
 
-**新增文件**：页面专属的纯逻辑放 `js/lib/<页面id>*.js`，测试放 `tests/<页面id>*.test.mjs`；页面太长时把子组件放 `js/pages/<页面id>/*.js`。单个文件控制在 600 行左右以内。样式只写在分给你的 `css/p-*.css`，类名带页面前缀（如 `.ch-…`）。
+**新增文件**：页面专属的纯逻辑放 `js/lib/<页面id>*.js`，测试放 `tests/<页面id>*.test.mjs`；页面太长时把子组件放 `js/pages/<页面id>/*.js`。单个文件控制在 600 行左右以内。样式写在所属页面组的 `css/p-*.css`，类名带页面前缀（如 `.ch-…`）。
 
 **每个页面都要做到**
 1. 首屏就有内容：默认值算得出结果，不要让人先填一堆表单。首次使用、清空示例后（`--empty`）有明确的空状态和下一步按钮。

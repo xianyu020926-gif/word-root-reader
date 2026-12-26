@@ -2,7 +2,7 @@
 // 改动了 main.js 或总览页的 import 后运行：node tests/tools/preload.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const INDEX = resolve(ROOT, 'index.html');
@@ -17,9 +17,10 @@ export function graph(entries) {
   return [...seen].map(f => relative(ROOT, f).split(sep).join('/'));
 }
 export const expected = () => `<!-- 预加载 -->\n${graph(['js/main.js', 'js/pages/home.js']).map(f => `<link rel="modulepreload" href="${f}">`).join('\n')}\n<!-- /预加载 -->`;
-export const current = () => readFileSync(INDEX, 'utf8').match(BLOCK)?.[0];
+export const current = () => readFileSync(INDEX, 'utf8').replaceAll('\r\n', '\n').match(BLOCK)?.[0];
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// 不分大小写：Windows 的盘符可能是 d: 也可能是 D:
+if (process.argv[1] && pathToFileURL(process.argv[1]).href.toLowerCase() === import.meta.url.toLowerCase()) {
   writeFileSync(INDEX, readFileSync(INDEX, 'utf8').replace(BLOCK, expected()));
   console.log(`已写入 ${graph(['js/main.js', 'js/pages/home.js']).length} 个模块`);
 }

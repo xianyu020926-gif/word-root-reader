@@ -169,7 +169,7 @@ function LiveSearch() {
     market.addCustom({ symbol: x.symbol, name: x.name || quote?.name || x.symbol, type: x.type ?? 'stock', currency: quote?.currency ?? x.currency ?? 'USD', price: quote?.price, priceDate: toDateStr(new Date(quote?.time ?? Date.now())), source: 'live', dp: 2 }, list);
     toast(`已添加 ${x.name || x.symbol}，${list.length} 根日线`);
   });
-  return html`<${Panel} title="从公开行情源添加" sub="通过你电脑上的服务器读取，数据可能有延迟，仅供个人参考。">
+  return html`<${Panel} title="从公开行情源添加" sub="通过你电脑上的服务器读取，数据可能有延迟，仅供个人参考。价格不会自动更新，再添加一次就取最新的。">
     <form class="row" onSubmit=${e => { e.preventDefault(); if (q.trim()) run('q', async () => setRows(await live.search(q.trim()))); }}>
       <${Input} label="搜索代码或名称" placeholder="如 600519、AAPL、7203.T" value=${q} onInput=${setQ} style="max-width:300px" />
       <${Button} type="submit" disabled=${!q.trim() || busy === 'q'}>${busy === 'q' ? '搜索中…' : '搜索'}<//>

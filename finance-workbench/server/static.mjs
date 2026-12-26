@@ -1,7 +1,7 @@
 // 静态文件：只读、不缓存、不越界，点开头的文件和目录（.data 等）不对外提供。
 import { createReadStream } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
-import { extname, join, resolve, sep } from 'node:path';
+import { extname, join, relative, resolve, sep } from 'node:path';
 import { baseHeaders, HttpError } from './http.mjs';
 
 const MIME = {
@@ -12,17 +12,21 @@ const MIME = {
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm',
 };
 
+const hidden = parts => parts.some(part => part.startsWith('.'));
+
 async function locate(root, pathname) {
   let path;
   try { path = decodeURIComponent(pathname); } catch { return null; }
-  if (/[\0\\]/.test(path) || path.split('/').some(part => part.startsWith('.'))) return null;
+  if (/[\0\\]/.test(path) || hidden(path.split('/'))) return null;
   try {
     const base = await realpath(root);
     let file = resolve(base, `.${path}`);
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
     file = await realpath(file); // 符号链接也不能指到目录外面
     const info = await stat(file);
-    return info.isFile() && file.startsWith(base + sep) ? { file, size: info.size } : null;
+    if (!info.isFile() || !file.startsWith(base + sep)) return null;
+    // 换个名字也不行：Windows 的短文件名里 .data 可以写成 DATA~1
+    return hidden(relative(base, file).split(sep)) ? null : { file, size: info.size };
   } catch {
     return null;
   }

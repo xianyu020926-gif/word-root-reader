@@ -1,0 +1,3 @@
+# 统一用 LF，Windows 上检出也不转换，免得测试对不上；.cmd 必须是 CRLF
+* text=auto eol=lf
+*.cmd text eol=crlf

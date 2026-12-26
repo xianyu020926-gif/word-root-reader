@@ -12,7 +12,8 @@ const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(
 
 const server = createApp({ host });
 server.on('error', e => {
-  console.error(e.code === 'EADDRINUSE' ? `端口 ${port} 已被占用，换一个再试：PORT=${port + 1} node server.mjs` : `启动失败：${e.message}`);
+  const retry = process.platform === 'win32' ? `$env:PORT=${port + 1}; node server.mjs（PowerShell）` : `PORT=${port + 1} node server.mjs`;
+  console.error(e.code === 'EADDRINUSE' ? `端口 ${port} 已被占用，换一个再试：${retry}` : `启动失败：${e.message}`);
   process.exit(1);
 });
 server.listen(port, host, () => {
