@@ -98,7 +98,7 @@ function Palette({ close }) {
     const syms = (s ? market.list({ q: s }) : ['IDX300', getSymbol(), 'BTC', 'XAU'].filter((x, i, a) => a.indexOf(x) === i).map(market.get)).filter(Boolean).slice(0, 8)
       .map(i => ({ key: i.symbol, icon: 'candles', label: i.name, hint: `${i.symbol} · ${i.sector || TYPE_NAME[i.type]}`, run: () => go('chart', { symbol: i.symbol }) }));
     const acts = ACTIONS.filter(a => !s || hit(a.name, a.keys)).map(a => ({ key: a.name, icon: a.icon, label: a.name, run: a.run }));
-    const words = s && terms ? terms.filter(t => hit(t.zh, t.en, t.ja, t.abbr)).slice(0, 5).map(t => ({ key: t.zh, icon: 'dictionary', label: t.zh, hint: t.en, run: () => go('glossary', { term: t.zh }) })) : [];
+    const words = s && terms ? terms.filter(t => hit(t.zh, t.en, t.ja, t.kana, t.abbr)).slice(0, 5).map(t => ({ key: `t-${t.id}`, icon: 'dictionary', label: t.zh, hint: `${t.en} ${t.ja}`, run: () => go('glossary', { term: t.id }) })) : [];
     return [['标的', syms], ['页面', pages], ['操作', acts], ['术语', words]].sort((a, b) => (s ? 0 : a[0] === '页面' ? -1 : b[0] === '页面' ? 1 : 0)).filter(g => g[1].length);
   }, [q, terms]);
   const flat = groups.flatMap(g => g[1]);

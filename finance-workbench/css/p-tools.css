@@ -5,3 +5,36 @@
 .dt-drop:focus-within, .dt-file:focus-within { outline: 2px solid var(--teal); outline-offset: 2px; }
 .dt-drop small { color: var(--ink-3); }
 .dt-file { position: relative; }
+
+
+/* 金融词典 */
+.gy-find { max-width: 460px; }
+.gy-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.gy-cats button { min-height: 34px; padding: 0 12px; border: 1px solid var(--rule); border-radius: var(--radius); background: none; color: var(--ink-2); font: inherit; font-size: var(--fs-1); cursor: pointer; }
+.gy-cats button:hover { border-color: var(--teal); color: var(--teal); }
+.gy-cats [aria-pressed=true] { border-color: var(--teal); background: var(--teal); color: var(--teal-ink); }
+.gy-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule-ink); }
+.gy-item { border-bottom: 1px solid var(--rule); }
+.gy-row { display: flex; align-items: center; }
+.gy-head { display: grid; flex: 1; grid-template-columns: minmax(130px, 1fr) minmax(170px, 1.5fr) minmax(180px, 1.6fr) 84px; gap: 4px 18px; align-items: baseline; min-width: 0; padding: 11px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gy-head:hover b { color: var(--teal); }
+.gy-head span { color: var(--ink-2); } .gy-head i { color: var(--ink-3); font-style: normal; font-size: var(--fs-1); }
+.gy-list small { display: block; color: var(--ink-3); font-size: var(--fs-0); }
+.gy-star { color: var(--warn); } .gy-star svg { fill: currentColor; }
+.gy-body { display: grid; gap: 10px; max-width: 760px; padding: 2px 0 18px; line-height: 1.7; }
+.gy-f { padding: 8px 14px; border-left: 2px solid var(--teal); font-variant-numeric: tabular-nums; }
+.gy-miss { display: grid; grid-template-columns: minmax(120px, 1fr) 1.5fr 1.5fr; gap: 2px 18px; padding: 12px 0; border-bottom: 1px solid var(--rule); } .gy-miss p { grid-column: 1 / -1; color: var(--ink-2); }
+.gy-h { margin: 14px 0 6px; }
+.gy-quiz { display: grid; gap: 16px; max-width: 640px; }
+.gy-ask { margin: 14px 0 4px; font: 600 30px / 1.35 var(--serif); overflow-wrap: anywhere; } .gy-ask.long { font-size: var(--fs-3); font-weight: 400; line-height: 1.7; } .gy-ask small { display: block; color: var(--ink-2); font: 400 var(--fs-1) / 1.6 var(--sans); }
+.gy-opts { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gy-opts button { display: flex; gap: 14px; align-items: center; width: 100%; min-height: 52px; padding: 8px 14px; border: 1px solid var(--rule); border-radius: var(--radius); background: none; color: inherit; font: inherit; font-size: var(--fs-2); text-align: left; cursor: pointer; }
+.gy-opts button:not(:disabled):hover { border-color: var(--teal); }
+.gy-opts span { flex: 1; } .gy-opts .badge { flex: none; } .gy-opts small { display: block; color: var(--ink-3); font-size: var(--fs-0); } .gy-opts i { color: var(--ink-3); font-style: normal; font-size: var(--fs-1); }
+.gy-opts .yes { border-color: var(--teal); background: var(--teal-wash); } .gy-opts .no { border-color: var(--warn); background: var(--warn-wash); }
+.gy-after { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); line-height: 1.7; } .gy-after p span { margin-left: 10px; color: var(--ink-2); }
+@media (max-width: 760px) {
+  .gy-cats { flex-wrap: nowrap; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; } .gy-cats button { flex: none; min-height: 40px; }
+  .gy-head { grid-template-columns: minmax(0, 1fr) auto; } .gy-head span { grid-column: 1 / -1; font-size: var(--fs-1); } .gy-head span small { display: inline; margin-left: 8px; } .gy-head i { grid-row: 1; grid-column: 2; }
+  .gy-miss { grid-template-columns: 1fr; } .gy-ask { font-size: 25px; }
+}
