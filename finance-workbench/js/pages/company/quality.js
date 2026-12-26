@@ -17,7 +17,7 @@ function Dupont({ st }) {
   <//>`;
 }
 
-const TONE = { safe: 'good', grey: 'warn', distress: 'bad' };
+const TONE = { safe: 'teal', grey: 'warn', distress: 'warn' };
 export function Quality({ st }) {
   const c = st.annual.at(-1), p = st.annual.at(-2), z = altmanZ(c), f = piotroski(c, p), m = beneishM(c, p), groups = [...new Set(f.items.map(i => i.group))];
   const scores = st.annual.slice(1).map((s, i) => piotroski(s, st.annual[i]).score);

@@ -67,7 +67,7 @@ function Desk({ p, symbol, onSymbol, onPrice }) {
   return html`<section class="pt-view">
     <div class="spread"><div class="row"><${SymbolPicker} value=${symbol} onChange=${onSymbol} /><strong class="pt-px">${fmt.price(symbol, q.price)}</strong><${Change} value=${q.change} pct=${q.pct} /></div>
       <div class="row">${inst?.source === 'sim' && html`<${Seg} label="周期" value=${iv} onChange=${setIv} items=${IVS} />`}<${Button} size="sm" icon="chart" onClick=${() => go('chart', { symbol })}>完整图表<//></div></div>
-    <div class="pt-plot"><${KLine} key=${symbol + view} height=${360} bars=${bars} interval=${view} name=${inst?.name} dp=${inst?.dp} count=${90} marks=${marks} lines=${lines} overlays=${[{ key: 'ma', params: { n: 20 } }]} />
+    <div class="pt-plot"><${KLine} key=${symbol + view} height=${360} bars=${bars} interval=${view} name=${inst?.name} dp=${inst?.dp} count=${90} marks=${marks} lines=${lines} overlays=${[{ key: 'ma', params: { n1: 20, n2: 0, n3: 0, n4: 0 } }]} />
       ${d.asks.length > 0 && html`<div class="pt-book" aria-label="五档盘口">${[...d.asks].map((x, i) => row(x, i, 'ask')).reverse()}<hr />${d.bids.map((x, i) => row(x, i, 'bid'))}</div>`}</div>
     <p class="small muted">${p.orders.some(o => o.symbol === symbol) && !p.demo ? '图上的挂单线可以直接拖动改价。' : ''}点盘口价格可填进下单表单。</p>
   </section>`;

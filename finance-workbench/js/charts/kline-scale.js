@@ -317,8 +317,10 @@ export function spreadLabels(ys, gap, lo, hi) {
 
 /* ---------- 时间 ---------- */
 
-const STEP = { '1d': DAY, '1w': 7 * DAY, '1mo': 30.4375 * DAY };
-const NAMES = { '1d': '日 K', '1w': '周 K', '1mo': '月 K' };
+// seq：不显示日期，只数第几天。第 n 天的 t 是 n × DAY，起点之前是 0 和负数（K 线训练用）
+const STEP = { '1d': DAY, '1w': 7 * DAY, '1mo': 30.4375 * DAY, seq: DAY };
+const NAMES = { '1d': '日 K', '1w': '周 K', '1mo': '月 K', seq: '日 K' };
+const nth = (t) => Math.round(t / DAY);
 const p2 = (v) => String(v).padStart(2, '0');
 
 export function isIntraday(interval) {
@@ -350,6 +352,7 @@ export function dateParts(t, intraday) {
 /** 十字光标和朗读用的完整时间 */
 export function barText(t, interval) {
   if (!Number.isFinite(t)) return '—';
+  if (interval === 'seq') return nth(t) > 0 ? `第 ${nth(t)} 天` : `开始前 ${1 - nth(t)} 天`;
   const intraday = isIntraday(interval);
   const p = dateParts(t, intraday);
   const month = `${p.y}-${p2(p.m)}`;
@@ -383,6 +386,7 @@ const weekday = (p) => (p.w + 6) % 7; // 周一为 0
 
 /** 每根相对前一根跨过了多大的时间边界：60+ 年，50+ 月，40+ 日（日内）或 30+ 周，再往下是时、分 */
 export function timeWeights(bars, interval) {
+  if (interval === 'seq') return bars.map((b) => { const n = nth(b.t); return n % 100 === 0 ? 60 : n % 20 === 0 ? 40 : n % 10 === 0 ? 30 : n % 5 === 0 ? 20 : 1; });
   const intraday = isIntraday(interval);
   const out = new Array(bars.length);
   let a = null;
@@ -446,6 +450,7 @@ export function pickTicks(weights, minGap) {
 
 /** 刻度文字。first 是画面里的第一个刻度，补上年份或日期，免得看不出是哪一段 */
 export function tickText(t, weight, interval, first) {
+  if (interval === 'seq') return { text: String(nth(t)), major: nth(t) === 0 };
   const intraday = isIntraday(interval);
   const p = dateParts(t, intraday);
   const day = `${p2(p.m)}-${p2(p.d)}`;

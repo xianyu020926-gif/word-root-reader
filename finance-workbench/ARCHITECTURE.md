@@ -112,6 +112,7 @@ recurring     {id,name,type,amount,currency,accountId,category,freq:'monthly'|'w
 goals         {id,name,target,saved,currency,deadline,monthly,rate,note}
 loans         {id,name,principal,rate,months,method:'annuity'|'principal',startDate,currency,prepay:[{month,amount,mode}]}
 strategies    {id,name,kind,params,code?}        screens {id,name,rules}      valuations {id,name,symbol,model,inputs}
+trainings     {id,at,pool,symbol,t0,length,fee,short,capital,seed,actions,ret,hold,percentile,winRate,maxDD,trades,points}
 optstrats     {id,name,symbol,spot,legs}         layouts {id,name,...}        drawings {id:symbol,items:[]}
 chats         {id,title,messages:[{role,content,sources?}],context}              alertlog {id,alertId,symbol,text,value,t,read}
 snapshots     {id:'YYYY-MM-DD',date,assets,liabilities,net,currency}            // 净资产快照

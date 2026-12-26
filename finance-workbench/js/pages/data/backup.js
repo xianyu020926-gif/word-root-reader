@@ -7,7 +7,7 @@ import { fmt, today } from '../../core/format.js';
 
 const NAMES = {
   portfolios: '投资组合', transactions: '交易记录', instruments: '自定义标的', bars: '导入的行情', watchlists: '自选清单', alerts: '预警', alertlog: '预警记录', notes: '笔记', journal: '交易日志',
-  events: '日历事件', accounts: '账户', entries: '收支流水', budgets: '预算', recurring: '周期账单', goals: '目标', loans: '贷款方案', strategies: '策略', screens: '选股方案', valuations: '估值',
+  events: '日历事件', accounts: '账户', entries: '收支流水', budgets: '预算', recurring: '周期账单', goals: '目标', loans: '贷款方案', strategies: '策略', screens: '选股方案', trainings: 'K 线训练成绩', valuations: '估值',
   optstrats: '期权组合', layouts: '图表模板', drawings: '图表画线', chats: 'AI 对话', snapshots: '净资产快照', paperorders: '模拟委托', paperfills: '模拟成交', trainings: '训练记录',
 };
 const WHERE = {
